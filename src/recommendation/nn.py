@@ -7,19 +7,16 @@ from torch import nn
 
 
 class ProductMLP(nn.Module):
-    def __init__(self, numeric_size, cardinalities, product_count, hidden_width=512, dropout=0.2):
+    def __init__(self, numeric_size, cardinalities, product_count, hidden_width=512, dropout=0.2,
+                 *, hidden_layers=None):
         super().__init__()
         widths = [min(32, max(4, ceil(sqrt(cardinality)))) for cardinality in cardinalities]
         self.embeddings = nn.ModuleList(nn.Embedding(size, width) for size, width in zip(cardinalities, widths))
-        self.layers = nn.Sequential(
-            nn.Linear(numeric_size + sum(widths), hidden_width),
-            nn.ReLU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_width, hidden_width),
-            nn.ReLU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_width, product_count),
-        )
+        dimensions = [numeric_size + sum(widths), *(hidden_layers or (hidden_width, hidden_width))]
+        layers = []
+        for inputs, outputs in zip(dimensions[:-1], dimensions[1:]):
+            layers.extend([nn.Linear(inputs, outputs), nn.ReLU(), nn.Dropout(dropout)])
+        self.layers = nn.Sequential(*layers, nn.Linear(dimensions[-1], product_count))
 
     def forward(self, numeric, categorical):
         inputs = [numeric]

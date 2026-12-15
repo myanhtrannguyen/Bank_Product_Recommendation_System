@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +21,10 @@ from .nn import ProductMLP, masked_bce
 
 def device_for(name):
     if name != "auto":
-        return torch.device(name)
+        device = torch.device(name)
+        if device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable. Use a CUDA-enabled PyTorch build and NVIDIA driver.")
+        return device
     if torch.cuda.is_available():
         return torch.device("cuda")
     if torch.backends.mps.is_available():
@@ -30,13 +35,47 @@ def device_for(name):
 def model_for(data, config):
     return ProductMLP(
         len(data.numeric), data.cardinalities, len(data.products), config["hidden_width"], config["dropout"],
+        hidden_layers=config.get("hidden_layers"),
     )
 
 
-def predict_batch(model, batch, device, data):
+def tensor_to_device(values, device, pin_memory=False):
+    tensor = torch.from_numpy(values)
+    if pin_memory and device.type == "cuda":
+        return tensor.pin_memory().to(device, non_blocking=True)
+    return tensor.to(device)
+
+
+def resolve_precision(requested, device):
+    if requested == "auto":
+        if device.type != "cuda":
+            return "fp32"
+        return "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+    if requested not in {"fp32", "bf16", "fp16"}:
+        raise ValueError(f"Unknown training precision {requested}.")
+    if requested != "fp32" and device.type != "cuda":
+        raise ValueError("FP16 and BF16 training require a CUDA device.")
+    if requested == "bf16" and not torch.cuda.is_bf16_supported():
+        raise ValueError("This CUDA device does not support BF16. Choose auto or fp16.")
+    return requested
+
+
+def prefetch_batches(batches, enabled):
+    if not enabled:
+        yield from batches
+        return
+    batches = iter(batches)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        next_batch = pool.submit(next, batches, None)
+        while (batch := next_batch.result()) is not None:
+            next_batch = pool.submit(next, batches, None)
+            yield batch
+
+
+def predict_batch(model, batch, device, data, *, pin_memory=False):
     values = model(
-        torch.from_numpy(batch.numeric.copy()).to(device),
-        torch.from_numpy(batch.categorical.copy()).to(device),
+        tensor_to_device(batch.numeric.copy(), device, pin_memory),
+        tensor_to_device(batch.categorical.copy(), device, pin_memory),
     )
     scores = values.sigmoid().cpu().numpy()
     unlearnable = np.asarray(data.manifest["unlearnable_in_train"], dtype=bool)
@@ -44,32 +83,42 @@ def predict_batch(model, batch, device, data):
     return scores
 
 
-def train_epoch(model, optimizer, data, config, target_mode, seed, epoch, device):
+def train_epoch(model, optimizer, data, config, target_mode, seed, epoch, device, scaler):
     model.train()
     torch.manual_seed(seed + epoch)
     random = np.random.default_rng(seed + epoch)
     weighted_loss = 0.0
     observed = 0
     skipped = 0
+    pin = config.get("pin_memory", False)
+    dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}.get(config["precision"])
     for month in random.permutation(data.manifest["months"]["train"]):
-        for batch in data.batches(month, config["batch_size"], outcomes=True):
+        batches = data.batches(month, config["batch_size"], outcomes=True)
+        for batch in prefetch_batches(batches, config.get("prefetch", False)):
             safe, known = batch.targets(target_mode)
             count = int(known.sum())
             if not count:
                 skipped += 1
                 continue
             order = random.permutation(len(batch.keys))
-            x_numeric = torch.from_numpy(batch.numeric[order]).to(device)
-            x_categorical = torch.from_numpy(batch.categorical[order]).to(device)
-            y = torch.from_numpy(safe[order]).to(device)
-            mask = torch.from_numpy(known[order]).to(device)
+            x_numeric = tensor_to_device(batch.numeric[order], device, pin)
+            x_categorical = tensor_to_device(batch.categorical[order], device, pin)
+            y = tensor_to_device(safe[order], device, pin)
+            mask = tensor_to_device(known[order], device, pin)
             optimizer.zero_grad(set_to_none=True)
-            loss = masked_bce(model(x_numeric, x_categorical), y, mask)
+            with torch.autocast("cuda", dtype=dtype) if dtype else nullcontext():
+                logits = model(x_numeric, x_categorical)
+            loss = masked_bce(logits.float(), y, mask)
             value = float(loss.detach().cpu())
             if not np.isfinite(value):
                 raise ValueError("A non-finite training loss was observed.")
-            loss.backward()
-            optimizer.step()
+            if scaler is None:
+                loss.backward()
+                optimizer.step()
+            else:
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
             weighted_loss += value * count
             observed += count
     if not observed:
@@ -84,8 +133,10 @@ def validate(model, data, config, device):
     with torch.inference_mode():
         for month in data.manifest["months"]["valid"]:
             totals = MaskedRankingTotals(data.products)
-            for batch in data.batches(month, config["batch_size"], outcomes=True):
-                update_ranking(totals, batch, predict_batch(model, batch, device, data))
+            batches = data.batches(month, config.get("validation_batch_size", config["batch_size"]), outcomes=True)
+            for batch in prefetch_batches(batches, config.get("prefetch", False)):
+                scores = predict_batch(model, batch, device, data, pin_memory=config.get("pin_memory", False))
+                update_ranking(totals, batch, scores)
             by_month.append({"as_of_month": month, **totals.summary()})
             pooled.add(totals)
     return pooled.summary(), by_month
@@ -113,6 +164,8 @@ def train(data, output, target_mode, seed, config, resume, device):
     output.mkdir(parents=True, exist_ok=True)
     checkpoint_path = output / "checkpoint.pt"
     config_path = output / "config_resolved.json"
+    # Selection always uses FP32 scores and pooled complete-case MAP@7.
+    config = dict(config, precision=resolve_precision(config.get("precision", "fp32"), device))
     signature = run_signature(data, target_mode, seed, config)
     version_hash = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:12]
     model_version = f"nn-{target_mode}-{version_hash}"
@@ -121,6 +174,7 @@ def train(data, output, target_mode, seed, config, resume, device):
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=config["learning_rate"], weight_decay=config["weight_decay"],
     )
+    scaler = torch.amp.GradScaler("cuda") if config["precision"] == "fp16" else None
     best_score = -np.inf
     best_weights = None
     best_epoch = stale = 0
@@ -133,6 +187,8 @@ def train(data, output, target_mode, seed, config, resume, device):
             raise ValueError("Resume requires identical dataset, schema, seed, and hyperparameters.")
         model.load_state_dict(checkpoint["model_state_dict"])
         optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        if scaler is not None:
+            scaler.load_state_dict(checkpoint["scaler_state_dict"])
         best_weights = checkpoint["best_state_dict"]
         best_score = checkpoint["best_score"]
         best_epoch, stale = checkpoint["best_epoch"], checkpoint["stale"]
@@ -151,7 +207,9 @@ def train(data, output, target_mode, seed, config, resume, device):
     for epoch in range(start, config["epochs"] + 1):
         if stale >= config["patience"]:
             break
-        cost, observed, skipped = train_epoch(model, optimizer, data, config, target_mode, seed, epoch, device)
+        cost, observed, skipped = train_epoch(
+            model, optimizer, data, config, target_mode, seed, epoch, device, scaler,
+        )
         pooled, monthly = validate(model, data, config, device)
         ap = float(pooled["map_at_7"])
         if not np.isfinite(ap):
@@ -170,14 +228,34 @@ def train(data, output, target_mode, seed, config, resume, device):
             "signature": signature, "model_version": model_version,
             "epoch": epoch, "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(), "best_state_dict": best_weights,
+            "scaler_state_dict": scaler.state_dict() if scaler is not None else None,
             "best_epoch": best_epoch, "best_score": best_score, "stale": stale,
             "history": history, "validation_history": validation_history,
         }
         atomic_file(checkpoint_path, lambda staging: torch.save(checkpoint, staging))
-        print(f"Epoch {epoch}: train loss {cost:.6f}, validation MAP@7 {ap:.6f}", flush=True)
+        print(
+            f"Epoch {epoch}: train loss {cost:.6f}, validation MAP@7 {ap:.6f}, "
+            f"best epoch {best_epoch}, patience {stale}/{config['patience']}", flush=True,
+        )
 
     write_csv(output / "epochs.csv", pd.DataFrame(history))
     write_csv(output / "validation_by_month.csv", pd.DataFrame(validation_history))
+    if best_weights is None:
+        raise ValueError("No validation-selected weights were produced.")
+    selection = {
+        "signature": signature, "model_version": f"{model_version}-epoch{best_epoch}",
+        "criterion": "pooled_validation_map_at_7", "best_epoch": best_epoch,
+        "best_validation_map_at_7": best_score, "epochs_completed": len(history),
+        "stopped_early": stale >= config["patience"] and len(history) < config["epochs"],
+    }
+    best_path, selection_path = output / "best.pt", output / "selection.json"
+    metadata = {key: value for key, value in selection.items() if key != "signature"}
+    # Leave a completed checkpoint byte-for-byte intact when resuming an evaluation.
+    if not best_path.is_file() or not selection_path.is_file() or read_json(selection_path) != metadata:
+        atomic_file(best_path, lambda staging: torch.save(
+            {**selection, "model_state_dict": best_weights}, staging,
+        ))
+        atomic_json(selection_path, metadata)
 
 
 def predict(data, run, output, split, device):

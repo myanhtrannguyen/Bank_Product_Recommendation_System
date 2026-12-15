@@ -14,7 +14,7 @@ from .contract import PreparedData, rankings_frame, score_rows
 from ..baselines.metrics import top_candidates
 
 
-def export(data, baseline, training, destination, split, batch_size, threads):
+def load_baseline_models(data, baseline):
     manifest_path = baseline / "manifest.json"
     spec = read_json(manifest_path)["tasks"]["recommendation"]
     if "lightgbm_products" not in spec["models"]:
@@ -46,11 +46,36 @@ def export(data, baseline, training, destination, split, batch_size, threads):
         models.append(lgb.Booster(model_file=str(model_path)) if valid_model else None)
         if valid_model:
             model_files.append(model_path)
-    baseline_id = fingerprint(model_files)["sha256"][:16]
-    version = f"gbm-{baseline_id}"
+    return training_state, models, selection, fingerprint(model_files)
+
+
+def predict_products(models, products, selection, features, candidates, threads, fallback=None):
+    scores = np.zeros(candidates.shape, dtype=np.float32)
+    for index, model in enumerate(models):
+        eligible = candidates[:, index]
+        if not eligible.any():
+            continue
+        product = products[index]
+        if fallback is not None and np.isfinite(fallback[index]):
+            scores[eligible, index] = fallback[index]
+        elif model is None:
+            scores[eligible, index] = selection[product]["fallback_probability"]
+        else:
+            scores[eligible, index] = booster_scores(
+                model, features[eligible], threads, selection[product]["best_iteration"],
+            )
+    return scores
+
+
+def export(data, baseline, training, destination, split, batch_size, threads):
+    training_state, models, selection, source = load_baseline_models(data, baseline)
+    version = f'gbm-{source["sha256"][:16]}'
     scorer = HistoryScorer(training, training_state, data.products, batch_size)
-    fallback = np.asarray(data.manifest["fallback_scores"], dtype=np.float32)
     rare = np.asarray(data.manifest["unlearnable_in_train"], dtype=bool)
+    fallback = np.where(
+        rare | np.array([model is None for model in models]),
+        np.asarray(data.manifest["fallback_scores"], dtype=np.float32), np.nan,
+    )
     months = data.manifest["months"][split]
 
     with staged_directory(destination) as output:
@@ -66,18 +91,11 @@ def export(data, baseline, training, destination, split, batch_size, threads):
                     if any(not np.array_equal(raw[key].to_numpy(), batch.keys[key].to_numpy()) for key in batch.keys):
                         raise ValueError(f"GBM history keys differ from NN input keys at {month}.")
                     features = scorer.predictors(raw)
-                    scores = np.zeros_like(batch.owned_now, dtype=np.float32)
-                    candidates = batch.candidates
-                    for index, model in enumerate(models):
-                        eligible = candidates[:, index]
-                        if eligible.any():
-                            scores[eligible, index] = (
-                                fallback[index] if rare[index] or model is None else
-                                booster_scores(model, features[eligible], threads,
-                                               selection[data.products[index]]["best_iteration"])
-                            )
+                    scores = predict_products(
+                        models, data.products, selection, features, batch.candidates, threads, fallback,
+                    )
                     write_scores(score_rows(batch, data.products, scores, version))
-                    ranks = top_candidates(scores, candidates)
+                    ranks = top_candidates(scores, batch.candidates)
                     write_rankings(rankings_frame(batch, scores, ranks, data.products))
         write_json(output / "product_order.json", list(data.products))
         write_json(output / "manifest.json", {

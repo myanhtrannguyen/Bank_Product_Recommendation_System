@@ -229,6 +229,24 @@ python -m src.recommendation.train_nn evaluate \
 
 The blend selects a single weight on validation MAP@7 and freezes it for test. Score artifacts record the customer and product keys, model version, and candidate mask. Rankings return up to seven eligible products per customer.
 
+#### Run the complete recommendation benchmark on CUDA
+
+Copy the clean monthly snapshots and preprocessing manifest, the training history, and the completed `module` baseline directory to the server. A CUDA-enabled PyTorch build must support the server GPU. For an RTX PRO 4000 Blackwell server, use a PyTorch wheel built with CUDA 12.8 or newer and a compatible driver. [PyTorch Blackwell support](https://pytorch.org/blog/pytorch-2.7/)
+
+```bash
+bash scripts/run_recommendation_benchmark.sh \
+  --preprocessed-dir "$PREP" \
+  --training-dir "$TRAIN" \
+  --baseline-dir "$BASE" \
+  --output-dir "$RUN/module-gpu-benchmark"
+```
+
+The runner reuses the saved Popularity and GBM rankings and fits both Presence and Addition for the 512×512 and 256×128 MLPs. It checks customer keys, raw ownership, candidate masks, and cohort counts against the saved module baseline. Every NN saves its highest pooled validation MAP@7 checkpoint to `nn/<experiment>/best.pt`. Validation selects the blend weights before the April 2016 input and May 2016 outcome are evaluated.
+
+See [the RTX 4000 benchmark configuration](configs/recommendation_benchmark_rtx4000.yaml) for batch sizes, architectures, and the early-stopping patience. CUDA training uses BF16 when supported and FP16 otherwise. Ranking inference uses FP32. Use `--resume` with the same run directory and configuration to continue an interrupted run.
+
+The main comparison is `benchmark_comparison.csv`. The `validation/` and `test/` folders contain detailed metrics, with the frozen blend weights in `validation/selection.json`. The runner records any differences between rankings replayed from GBM weights on the server and the archived rankings used as the reference.
+
 ### 6. Fit customer segments and generate the fixed graph
 
 This stage uses the monthly history from step 2 and can run independently of baseline or NN training.
