@@ -1,39 +1,51 @@
 # Santander Product Recommendation EDA Report
 
-The labeled dataset contains 13.65 million monthly customer snapshots. The main modeling distinction is between products customers already hold and products they begin holding. Current accounts have the highest ownership rate, while direct debit accounts for the most observed acquisitions. Customer coverage also changes sharply in July 2015, so pooled statistics can hide differences between months.
+The labeled dataset contains 13,647,309 monthly snapshots for 956,645 customers. Income is missing in 20.48% of snapshots, with higher missingness toward the end of the observation period. Across 16 consecutive-month transitions, six products account for 86.69% of all observed acquisitions.
 
-The analysis uses the saved notebook outputs. Coverage, data quality, categorical distributions, and product statistics use the full CSV files. Numeric distributions use random samples of 136,419 labeled rows and 92,973 unlabeled rows. [EDA notebook](../src/eda/santander_product_eda.ipynb)
+This report uses the saved EDA results for `train_ver2.csv`. Coverage, missingness, range checks, categorical frequencies, and product counts use the full file. Numeric summaries and histograms use a random sample of 136,419 snapshots. [EDA notebook](../src/eda/santander_product_eda.ipynb)
 
 ## Dataset coverage
 
-| Source | Snapshot months | Rows | Unique customers | Columns |
-| --- | --- | ---: | ---: | ---: |
-| `train_ver2.csv` | Jan 2015–May 2016 | 13,647,309 | 956,645 | 48 |
-| `test_ver2.csv` | Jun 2016 | 929,615 | 929,615 | 24 |
+| Source | Snapshot dates | Months | Rows | Unique customers | Columns |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `train_ver2.csv` | Jan 28, 2015–May 28, 2016 | 17 | 13,647,309 | 956,645 | 48 |
 
-The original test file contains the customer and snapshot fields. The labeled file adds 24 product indicators. The EDA found zero invalid or duplicate customer-month keys. All 929,615 June customers appear at least once in the labeled history. [Data dictionary](data_dictionary.md)
+Each row represents one monthly customer snapshot. The audit found zero invalid keys and zero duplicate customer-month keys. The file contains 24 customer and snapshot fields and 24 binary product indicators. [Data dictionary](data_dictionary.md)
 
-Between June and July 2015, coverage rose from 632,110 to 829,817 customers, an increase of 31.3%. Only 75.95% of July customers matched a June record, compared with 99.45% of June customers matching May. The share holding a current account fell from about 78% to 61% over the same interval. These ownership rates describe two monthly populations with substantially different customer coverage.
+Monthly coverage rose from 632,110 customers in June 2015 to 829,817 in July, an increase of 31.28%. Of the July customers, 630,249 (75.95%) also had a June snapshot. Over the same interval, the current-account ownership rate fell from about 78% to 61%. The ownership rates describe different monthly customer populations, and the high number of unmatched customers limits the transitions observable in July.
 
-## Data quality and feature distributions
+## Missing values and data quality
 
-| Field | Labeled file missing | June file missing |
+| Field | Missing snapshots | Missing share |
 | --- | ---: | ---: |
-| `conyuemp` | 99.987% | 99.989% |
-| `ult_fec_cli_1t` | 99.818% | 99.819% |
-| `renta` | About 20% | 24.52% |
-| `segmento` | 1.39% | 0.24% |
-| `canal_entrada` | 1.36% | 0.22% |
+| `conyuemp` | 13,645,501 | 99.987% |
+| `ult_fec_cli_1t` | 13,622,516 | 99.818% |
+| `renta` | 2,794,375 | 20.476% |
+| `segmento` | 189,368 | 1.388% |
+| `canal_entrada` | 186,126 | 1.364% |
+| `indrel_1mes`, `tiprel_1mes` (each) | 149,781 | 1.097% |
+| `nomprov`, `cod_prov` (each) | 93,591 | 0.686% |
+| `ind_nomina_ult1`, `ind_nom_pens_ult1` (each) | 16,063 | 0.118% |
 
-The first two fields contain values for very few snapshots. For `ult_fec_cli_1t`, a blank can reflect the field's conditional definition. Income is right-skewed and materially incomplete in both sources. Sample median age is 39 in the labeled file and 38 in June. Sample median tenure is 51 and 55 months, respectively. The numeric samples also contain one age of 127 in the labeled file and one tenure of `-999999` in June, both outside the notebook's reference ranges.
+Income missingness rose from 17.11% in August 2015 to 24.59% in May 2016, an increase of 7.48 percentage points. Missingness for `segmento` and `canal_entrada` peaked in October 2015 at 3.44% and 3.42%, respectively, then fell below 1% during February–May 2016. A blank `ult_fec_cli_1t` can reflect the field's conditional definition because it records the last date of primary status when that status has ended by month-end.
 
-The June snapshot has a higher share of inactive customers than the pooled labeled history (57.47% versus 54.11%). Entry channel `KHQ` rises from 4.33% to 8.06%, while `KHE` falls from 29.71% to 27.07%. These comparisons use one June snapshot against 17 pooled labeled months.
+The full-file range checks found 22 age values outside 0–120 years, 38 negative tenure values, and zero negative incomes. Dates and numeric values that were present passed the notebook's parsing checks. Every observed product status was a valid binary value, with missing statuses confined to the payroll and pension-payment columns.
+
+## Customer feature distributions
+
+| Numeric feature | Sample median | Sample 25th–75th percentiles |
+| --- | ---: | ---: |
+| Age (years) | 39 | 24–50 |
+| Customer tenure (months) | 51 | 23–135 |
+| Gross household income | 101,792.45 | 68,553.65–156,338.64 |
+
+Sample income is right-skewed, with a mean of 134,726.11 and a 99th percentile of 541,555.44. Across all snapshots, 99.31% of rows record Spain as the country of residence, and 32.31% record Madrid as the province. The largest customer segments are `02 - PARTICULARES` (58.33%) and `03 - UNIVERSITARIO` (36.17%). The activity flag marks 54.11% of snapshots as inactive and 45.69% as active.
 
 ## Product ownership and acquisition
 
-Ownership rates use snapshots with a known binary status for the product. Among snapshots with all 24 statuses known, roughly 53% hold one product and 19% hold zero. The payroll and pension-payment indicators each have 16,063 snapshots without a known binary status, about 0.118% of labeled rows.
+Ownership rates use snapshots with a known status for the product. Among snapshots with all 24 statuses known, about 53% show one product held and 19% show zero products held.
 
-The notebook counts an acquisition when the same customer has status `0` in the previous month and `1` in the current month. The acquisition rate uses consecutive-month pairs with a known status in both months and a previous status of `0`. The counts cover transitions from February 2015 through May 2016, using January 2015 as the first prior snapshot.
+An acquisition is an observed `0 → 1` change for the same customer between consecutive months. For each product, the denominator is the number of matched customer-month pairs with known statuses in both months and a starting status of `0`. The analysis found 561,710 acquisitions across all 24 products from February 2015 through May 2016.
 
 | Product | Ownership rate | Acquisitions | Acquisition rate |
 | --- | ---: | ---: | ---: |
@@ -47,16 +59,18 @@ The notebook counts an acquisition when the same customer has status `0` in the 
 | Guarantees | 0.0023% | 4 | 0.000032% |
 | Savings account | 0.0102% | 2 | 0.000016% |
 
-Current accounts have 4.30 million eligible customer-month pairs, compared with 11.05 million for direct debit. This accounts for the higher current-account acquisition rate despite its lower acquisition count. The Particular account is widely held and has an acquisition rate of 0.0351%. Guarantees and savings accounts have six observed acquisitions combined. For recommendation, these differences support ranking products by acquisition propensity among eligible customers and reporting the number of positive examples alongside each product-level score.
+Current accounts have 4.30 million eligible pairs and direct debit has 11.05 million, so current accounts have a higher acquisition rate even though direct debit has more acquisitions. The Particular account has a higher ownership rate than direct debit and a much lower acquisition rate. For rare products such as guarantees and savings accounts, the count of positive examples is especially important when interpreting product-level evaluation scores.
 
 ## Temporal evaluation
 
-The internal split uses the labeled file and assigns each row by its snapshot month. Counts below are aggregated from the notebook's monthly coverage table. [Split script](../src/eda/split_santander_data.py)
+The project split assigns rows by snapshot month. The row counts below come from the notebook's monthly coverage table. [Split script](../src/eda/split_santander_data.py)
 
 | Split | Snapshot months | Rows |
 | --- | --- | ---: |
 | Train | Jan 2015–Jan 2016 | 9,941,602 |
 | Validation | Feb–Apr 2016 | 2,774,254 |
-| Internal test | May 2016 | 931,453 |
+| Test | May 2016 | 931,453 |
 
-Previous-month customer records are available for 99.29% to 99.49% of customers in the validation and internal test months. Product-level label coverage also depends on both statuses being known. For rolling evaluation, February acquisitions use January as the prior snapshot, March uses February, April uses March, and May uses April. Fit preprocessing and model parameters using the training period, tune on February–April, and reserve May for the final labeled evaluation. The original June file is the unlabeled scoring set.
+The previous-month snapshot is available for 99.29% to 99.49% of customers per month during February–May 2016. Product-label coverage also requires a known status in both snapshots. For rolling evaluation, pair February with January, March with February, April with March, and May with April.
+
+Fit imputation and encoding on the training months, tune on February–April, and reserve May for final evaluation. Keep an income-missing indicator to track the change in coverage across months. Evaluate each product only on pairs with known statuses so missing payroll or pension-payment labels remain distinct from observed non-ownership.
