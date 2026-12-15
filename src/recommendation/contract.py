@@ -107,7 +107,7 @@ class PreparedData:
             keys = frame[KEY_COLUMNS]
             ids = keys[CUSTOMER_ID]
             if (
-                ids.isna().any() or not ids.is_monotonic_increasing or ids.has_duplicates
+                ids.isna().any() or not ids.is_monotonic_increasing or not ids.is_unique
                 or (last_id is not None and ids.iloc[0] <= last_id)
                 or not keys[AS_OF_MONTH].eq(str(day)).all()
                 or not keys[TARGET_MONTH].eq(str(day + REC_HORIZON)).all()

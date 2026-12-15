@@ -81,7 +81,7 @@ class SegmentFeatures:
 
 def require_snapshot(frame, month):
     ids = frame[CUSTOMER_ID]
-    if ids.hasnans or ids.has_duplicates or not frame[AS_OF_MONTH].eq(str(month)).all():
+    if ids.hasnans or not ids.is_unique or not frame[AS_OF_MONTH].eq(str(month)).all():
         raise ValueError(f"Invalid or repeated customer-month keys at {month}.")
 
 

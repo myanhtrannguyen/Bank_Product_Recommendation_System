@@ -1,16 +1,20 @@
 """Synthetic checks for the next-stage data and model contracts."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
 import torch
 
+from src.baselines.data import write_json
 from src.baselines.metrics import RankingTotals, top_candidates
 from src.feature_engineering.history import AS_OF_MONTH, CUSTOMER_ID, CustomerHistory
-from src.pre_processing.cleaning import ACTIVITY, CUSTOMER, MONTH, SNAPSHOT_DATE
+from src.pre_processing.cleaning import ACTIVITY, CUSTOMER, MONTH, SNAPSHOT_DATE, write_parquet
 from src.recommendation.contract import (
-    MaskedRankingTotals, RecommendationBatch, checked_scores, rankings_frame, score_rows, update_ranking,
+    MaskedRankingTotals, PreparedData, RecommendationBatch, checked_scores, rankings_frame, score_rows,
+    update_ranking,
 )
 from src.recommendation.nn import ProductMLP, masked_bce
 from src.recommendation.prepare import months_for_run
@@ -37,6 +41,31 @@ def snapshot(month, status):
 
 
 class RecommendationTests(unittest.TestCase):
+    def test_prepared_batches_accept_unique_series_ids_and_reject_duplicates(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_json(root / "manifest.json", {
+                "feature_schema": {"numeric": [], "categorical": [], "categorical_vocabularies": {}},
+            })
+            write_json(root / "product_order.json", [f"product_{index}" for index in range(24)])
+            prepared = PreparedData(root)
+            keys = pd.DataFrame({
+                CUSTOMER_ID: [7, 8], AS_OF_MONTH: "2016-01", "target_month": "2016-02",
+            })
+            current = keys.assign(**{column: 0 for column in prepared.current_columns})
+            future = keys.assign(**{column: 0 for column in prepared.next_columns})
+            inputs = root / "inputs" / "2016-01.parquet"
+            write_parquet(current, inputs)
+            write_parquet(future, root / "outcomes" / "2016-01.parquet")
+
+            batches = list(prepared.batches("2016-01", 1, outcomes=True, features=False))
+            self.assertEqual([item.keys[CUSTOMER_ID].iat[0] for item in batches], [7, 8])
+
+            write_parquet(current.assign(**{CUSTOMER_ID: [7, 7]}), inputs)
+            for size in (1, 2):
+                with self.subTest(batch_size=size), self.assertRaisesRegex(ValueError, "unordered"):
+                    list(prepared.batches("2016-01", size, outcomes=False, features=False))
+
     def test_presence_and_addition_masks(self):
         values = batch([[0, 1, -1, 0]], [[1, 0, 1, -1]])
         presence, presence_mask = values.targets("presence")
