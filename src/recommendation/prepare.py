@@ -14,7 +14,7 @@ from ..feature_engineering.history import (
     AS_OF_MONTH, CUSTOMER_ID, EXTENDED_LAGS, EXTENDED_PASSTHROUGH, PUBLIC_KEYS,
     binary_history_fields, numeric_history_fields, write_monthly_history,
 )
-from ..pre_processing.cleaning import ACTIVITY, CUSTOMER, DATE_FIELDS, EXCLUDED_FEATURES, MONTH, NUMERIC_FIELDS, SNAPSHOT_DATE
+from ..pre_processing.cleaning import ACTIVITY, CUSTOMER, DATE_FIELDS, EXCLUDED_FEATURES, MONTH, NUMERIC_FIELDS
 from ..pre_processing.model_inputs import HISTORICAL_COUNTS, IDENTIFIERS, QUALITY_FLAGS, TaskPreprocessor
 from ..pre_processing.panel import REC_HORIZON, TARGET_MONTH
 from ..pre_processing.preprocess import DATA_DIR
@@ -128,28 +128,32 @@ def prepare(source, destination, config_path, run):
                     current = ownership_values(raw, products)
                     next_owned = ownership_values(future.reindex(raw[CUSTOMER]), products)
                     features, _, _ = processor.transform(raw)
-                    features = features.drop(columns=SNAPSHOT_DATE).rename(columns=PUBLIC_KEYS)
-                    features.insert(2, TARGET_MONTH, str(target))
-                    order = [field for field in features.columns if field not in KEY_COLUMNS]
+                    keys = features[[CUSTOMER, MONTH]].rename(columns=PUBLIC_KEYS).assign(
+                        **{TARGET_MONTH: str(target)},
+                    )[KEY_COLUMNS]
+                    order = [field for field in features.columns if field not in IDENTIFIERS]
                     if feature_order is not None and order != feature_order:
                         raise ValueError("NN feature schema changed between input months.")
                     feature_order = order
+                    model_columns = {}
                     for field in order:
                         if field.startswith("category__"):
-                            features[field] = features[field].astype("int32")
-                        else:
-                            values = features[field].astype("float32")
-                            if field in scales:
-                                params = scales[field]
-                                values = ((values - params["mean"]) / params["scale"]).astype("float32")
-                            features[field] = values
+                            model_columns[field] = features[field].astype("int32")
+                            continue
+                        values = features[field].astype("float32")
+                        if field in scales:
+                            params = scales[field]
+                            values = ((values - params["mean"]) / params["scale"]).astype("float32")
+                        model_columns[field] = values
 
-                    keys = features[KEY_COLUMNS].copy()
                     write_inputs(pd.concat([
-                        features, pd.DataFrame(current, columns=[f"owned_now__{p}" for p in products]),
+                        keys,
+                        pd.DataFrame(model_columns, index=keys.index),
+                        pd.DataFrame(current, index=keys.index, columns=[f"owned_now__{p}" for p in products]),
                     ], axis=1))
                     write_outcomes(pd.concat([
-                        keys, pd.DataFrame(next_owned, columns=[f"owned_next__{p}" for p in products]),
+                        keys,
+                        pd.DataFrame(next_owned, index=keys.index, columns=[f"owned_next__{p}" for p in products]),
                     ], axis=1))
                     if month in plans["train"]:
                         eligible += ((current == 0) & (next_owned >= 0)).sum(axis=0)
