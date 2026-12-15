@@ -1,0 +1,24 @@
+\section{Ablation Study}
+\label{sec:ablation}
+
+We compare Presence and Addition at each fixed network width using Table~\ref{tab:rec-results}. Addition leads on validation MAP@$7$ by about $0.00008$ for $(512,512)$ and by $0.00038$ for $(256,128)$. Addition also has higher test MAP@$7$ at both widths. Blending the $(256,128)$ Addition scores with LightGBM increases test MAP@$7$ from $0.026477$ to $0.026590$ and test Recall@$3$ from $91.00\%$ to $91.90\%$. Table~\ref{tab:ablation} records the status of the component comparisons.
+
+\begin{table}[t]
+  \small
+  \centering
+  \begin{tabular}{@{}p{0.72\columnwidth}l@{}}
+    \toprule
+    Comparison & Result \\
+    \midrule
+    Current fields versus current fields and history & Pending \\
+    Product history, activity history, and missingness flags removed one group at a time & Pending \\
+    Presence versus Addition at fixed network width & Reported \\
+    Pure model scores versus validation-selected blending & Reported \\
+    Ownership, history, and profile feature weights for segmentation & Pending \\
+    \bottomrule
+  \end{tabular}
+  \caption{Component comparisons and result status.}
+  \label{tab:ablation}
+\end{table}
+
+The planned feature ablations use the same splits, evaluation cohort, and candidate rules, with preprocessing refitted on the applicable training partition. The segmentation weight comparison uses the same snapshots, seeds, and validation sample.

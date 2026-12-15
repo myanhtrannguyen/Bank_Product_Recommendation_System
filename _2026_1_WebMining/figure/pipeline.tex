@@ -1,0 +1,89 @@
+\documentclass[11pt,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{tgheros}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\definecolor{diagramInk}{HTML}{252933}
+\definecolor{panelFill}{HTML}{F5F5F7}
+\definecolor{sourceFill}{HTML}{E5DDF6}
+\definecolor{historyFill}{HTML}{D4EBF8}
+\definecolor{riskFill}{HTML}{F7D8DE}
+\definecolor{riskLight}{HTML}{FCEBF0}
+\definecolor{recFill}{HTML}{FFE0B1}
+\definecolor{recLight}{HTML}{FFF1DC}
+\definecolor{segmentFill}{HTML}{CEEAD9}
+\definecolor{segmentLight}{HTML}{E8F5ED}
+\definecolor{joinFill}{HTML}{F6EDBF}
+
+\begin{document}
+\begin{tikzpicture}[
+  x=1cm, y=1cm, font=\sffamily\small, text=diagramInk,
+  frame/.style={draw=diagramInk, fill=panelFill, line width=1.15pt,
+                rounded corners=8pt},
+  box/.style={draw=diagramInk, line width=0.95pt, rounded corners=4pt,
+              align=center, text width=3.64cm, minimum height=0.98cm,
+              inner xsep=4pt, inner ysep=3pt},
+  shared/.style={box, text width=7.8cm, minimum height=0.74cm},
+  heading/.style={font=\sffamily\small\bfseries},
+  line/.style={draw=diagramInk, line width=0.95pt, rounded corners=5pt},
+  flow/.style={line, -{Stealth[length=2.15mm,width=1.7mm]}}
+]
+  \foreach \left/\right in {-7.22/-2.68,-2.27/2.27,2.68/7.22} {
+    \path[frame] (\left,-2.43) rectangle (\right,-6.63);
+  }
+
+  \node[shared,fill=sourceFill] (source) at (0,0)
+    {Monthly profiles, activity, and product ownership};
+  \node[shared,fill=historyFill] (history) at (0,-1.22)
+    {Clean customer-month data and history through $t$};
+
+  \node[heading] at (-4.95,-2.76) {Inactivity};
+  \node[heading] at (0,-2.76) {Recommendation};
+  \node[heading] at (4.95,-2.76) {Segmentation};
+
+  \node[box,fill=riskLight] (riskInput) at (-4.95,-3.48)
+    {Active customers at $t$};
+  \node[box,fill=recLight] (recInput) at (0,-3.48)
+    {Unowned products at $t$};
+  \node[box,fill=segmentLight] (segmentInput) at (4.95,-3.48)
+    {Customer features at $t$};
+
+  \node[box,fill=riskLight] (riskModel) at (-4.95,-4.68)
+    {Logistic regression\\or LightGBM};
+  \node[box,fill=recLight] (recModel) at (0,-4.68)
+    {Popularity, LightGBM,\\NN, or ensemble};
+  \node[box,fill=segmentLight] (segmentModel) at (4.95,-4.68)
+    {Mini-batch K-means\\with frozen centroids};
+
+  \node[box,fill=riskFill] (riskOutput) at (-4.95,-5.90)
+    {Risk of inactivity\\at $t+3$};
+  \node[box,fill=recFill] (recOutput) at (0,-5.90)
+    {Top-$7$ products\\for the next month};
+  \node[box,fill=segmentFill] (segmentOutput) at (4.95,-5.90)
+    {Assignments, profiles,\\and segment relations};
+
+  \node[shared,fill=joinFill] (join) at (0,-7.76)
+    {Outputs linked by customer and month};
+
+  \draw[flow] (source.south) -- (history.north);
+  \coordinate (branch) at (0,-1.98);
+  \draw[line] (history.south) -- (branch);
+  \draw[flow] (branch) -| (-4.95,-2.43);
+  \draw[flow] (branch) -- (0,-2.43);
+  \draw[flow] (branch) -| (4.95,-2.43);
+
+  \draw[flow] (riskInput.south) -- (riskModel.north);
+  \draw[flow] (recInput.south) -- (recModel.north);
+  \draw[flow] (segmentInput.south) -- (segmentModel.north);
+  \draw[flow] (riskModel.south) -- (riskOutput.north);
+  \draw[flow] (recModel.south) -- (recOutput.north);
+  \draw[flow] (segmentModel.south) -- (segmentOutput.north);
+
+  \coordinate (merge) at (0,-7.05);
+  \draw[line] (-4.95,-6.63) |- (merge);
+  \draw[line] (4.95,-6.63) |- (merge);
+  \draw[line] (0,-6.63) -- (merge);
+  \draw[flow] (merge) -- (join.north);
+\end{tikzpicture}
+\end{document}

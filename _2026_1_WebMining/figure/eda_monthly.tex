@@ -1,0 +1,75 @@
+\documentclass[11pt,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{tgheros}
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+
+\definecolor{plotInk}{HTML}{252933}
+\definecolor{plotGrid}{HTML}{DEE2EB}
+\definecolor{plotBackground}{HTML}{F7F8FB}
+\definecolor{coverageLine}{HTML}{276681}
+\definecolor{coverageFill}{HTML}{D4EBF8}
+\definecolor{incomeLine}{HTML}{805116}
+\definecolor{incomeFill}{HTML}{FFE0B1}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small, text=plotInk]
+  % Monthly source rows from row_reconciliation.csv and monthly renta
+  % missing_source counts from cleaning_by_month.csv.
+  \pgfplotstableread{
+    month  rows   incomeMissing
+    0      625457 17.8394
+    1      627394 17.7112
+    2      629209 17.5949
+    3      630367 17.4917
+    4      631957 17.3934
+    5      632110 17.1551
+    6      829817 17.1773
+    7      843201 17.1059
+    8      865440 18.0289
+    9      892251 20.5453
+    10     906109 21.8846
+    11     912021 22.4805
+    12     916269 23.0162
+    13     920904 23.4959
+    14     925076 23.9293
+    15     928274 24.2660
+    16     931453 24.5872
+  }\monthly
+
+  \begin{groupplot}[
+    group style={group size=2 by 1, horizontal sep=1.66cm},
+    scale only axis, width=6.44cm, height=3.48cm,
+    axis lines=left, axis line style={draw=plotInk},
+    axis background/.style={fill=plotBackground},
+    ymajorgrids, grid style={draw=plotGrid},
+    tick align=outside, tick style={draw=plotInk},
+    tick label style={font=\sffamily\scriptsize},
+    title style={font=\sffamily\small\bfseries},
+    label style={font=\sffamily\footnotesize},
+    xmin=-0.65, xmax=16.65,
+    xtick={0,3,6,9,12,16}, xticklabels={Jan '15,Apr,Jul,Oct,Jan '16,May},
+    xlabel={Snapshot month},
+  ]
+    \nextgroupplot[
+      title={Monthly coverage},
+      ylabel={Customer rows (thousands)},
+      ymin=580, ymax=970, ytick={600,700,800,900},
+    ]
+    \addplot[coverageLine, line width=1.3pt, mark=*,
+             mark size=1.5pt, mark options={solid,fill=coverageFill}]
+      table[x=month, y expr=\thisrow{rows}/1000] {\monthly};
+
+    \nextgroupplot[
+      title={Missing household income},
+      ylabel={Share of rows (\%)},
+      ymin=15, ymax=27, ytick={15,18,21,24,27},
+    ]
+    \addplot[incomeLine, line width=1.3pt, mark=square*,
+             mark size=1.5pt, mark options={solid,fill=incomeFill}]
+      table[x=month, y=incomeMissing] {\monthly};
+  \end{groupplot}
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,77 @@
+\documentclass[11pt,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{tgheros}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+
+\definecolor{plotInk}{HTML}{252933}
+\definecolor{plotGrid}{HTML}{DEE2EB}
+\definecolor{plotBackground}{HTML}{F7F8FB}
+\definecolor{inactiveLine}{HTML}{943D54}
+\definecolor{inactiveFill}{HTML}{F7D8DE}
+\definecolor{activeLine}{HTML}{27604C}
+\definecolor{activeFill}{HTML}{CEEAD9}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small, text=plotInk]
+  % Saved adjacent-transitions output in santander_churn_eda.ipynb.
+  % Three-month counts from churn_labels_by_month.csv, excluding rows
+  % whose target month is outside the source file. Counts are in thousands.
+  \begin{groupplot}[
+    group style={group size=2 by 1, horizontal sep=1.46cm},
+    scale only axis, width=6.52cm, height=3.76cm,
+    axis lines=left, axis line style={draw=plotInk},
+    axis background/.style={fill=plotBackground},
+    ymajorgrids, grid style={draw=plotGrid},
+    tick style={draw=plotInk},
+    tick label style={font=\sffamily\scriptsize},
+    title style={font=\sffamily\small\bfseries},
+    label style={font=\sffamily\footnotesize},
+    axis on top=false,
+    xlabel={Baseline month $t$},
+  ]
+    \nextgroupplot[
+      title={Consecutive-month transitions},
+      ylabel={Transitions (thousands)},
+      xmin=-0.65, xmax=15.65, ymin=-0.35, ymax=8.75,
+      xtick={0,3,6,9,12,15}, xticklabels={Jan '15,Apr,Jul,Oct,Jan '16,Apr},
+      ytick={0,2,4,6,8},
+      legend style={at={(0.02,0.98)},anchor=north west,draw=none,
+                    fill=plotBackground,font=\sffamily\scriptsize,
+                    cells={anchor=west},inner sep=2pt},
+    ]
+    \addplot[inactiveLine, line width=1.2pt, mark=*,
+             mark size=1.55pt, mark options={solid,fill=inactiveFill}]
+      coordinates {
+        (0,0) (1,0) (2,0) (3,0) (4,0) (5,0) (6,5.310) (7,5.452)
+        (8,5.875) (9,6.056) (10,6.047) (11,6.083) (12,5.821)
+        (13,5.672) (14,5.503) (15,5.473)
+      };
+    \addlegendentry{Active to inactive}
+    \addplot[activeLine, dashed, line width=1.2pt, mark=triangle*,
+             mark size=1.85pt, mark options={solid,fill=activeFill}]
+      coordinates {
+        (0,0) (1,0) (2,0) (3,0) (4,0) (5,0) (6,5.607) (7,6.499)
+        (8,6.337) (9,6.355) (10,6.707) (11,5.710) (12,5.736)
+        (13,6.250) (14,5.448) (15,5.202)
+      };
+    \addlegendentry{Inactive to active}
+
+    \nextgroupplot[
+      title={Inactive at $t+3$ among active at $t$},
+      ylabel={Positive labels (thousands)},
+      xmin=-0.65, xmax=13.65, ymin=-0.45, ymax=14,
+      xtick={0,3,6,9,13}, xticklabels={Jan '15,Apr,Jul,Oct,Feb '16},
+      ytick={0,4,8,12},
+    ]
+    \addplot[ybar, bar width=6.8pt, draw=inactiveLine, fill=inactiveFill]
+      coordinates {
+        (4,4.924) (5,7.722) (6,11.029) (7,11.564) (8,12.034)
+        (9,12.448) (10,12.277) (11,11.902) (12,11.401) (13,11.165)
+      };
+    \addplot[only marks,inactiveLine,mark=*,mark size=1.55pt]
+      coordinates {(0,0) (1,0) (2,0) (3,0)};
+  \end{groupplot}
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,15 @@
+\section{Literature Review}
+
+\subsection{Monthly Panel Data}
+
+A time series is an ordered collection of observations from the same process. A customer panel contains one such sequence per customer, with observations indexed by a common calendar. Entry, exit, and gaps yield sequences of different lengths. Calendar-based lags retain these gaps and support forecasts at a fixed horizon. The rolling-origin principle requires that validation forecasts use only information available at the forecast origin \citep{hyndman2021forecasting}. This requirement applies to labels, imputation statistics, and model selection.
+
+\subsection{Logistic Regression, Neural Networks, and Boosting}
+
+Logistic regression maps a linear function of the inputs to binary log-odds \citep{hosmer2013logistic}. Gradient boosting fits successive learners to improve an additive model under a specified loss \citep{friedman2001gradient}. LightGBM uses histogram-based splitting and techniques for efficient tree construction \citep{ke2017lightgbm}. These methods provide linear and nonlinear baselines for a rare binary outcome. Average precision summarizes the precision--recall relationship for the positive class, while the Brier score measures squared probability error \citep{davis2006relationship,brier1950verification}.
+
+A multilayer perceptron uses learned transformations and nonlinear activations to produce a vector of outputs \citep{rumelhart1986learning}. Here, a shared network can predict ownership for several products from the same customer representation. Dropout regularizes the hidden layers, and AdamW applies decoupled weight decay during optimization \citep{srivastava2014dropout,loshchilov2019decoupled}. We compare ownership and acquisition targets under the same recommendation eligibility rule.
+
+\subsection{K-Means and Segment Relations}
+
+K-means minimizes within-cluster squared distances to centroids \citep{lloyd1982least}. Mini-batch updates reduce the amount of data processed per optimization step and support large datasets \citep{sculley2010web}. Cluster quality can be examined with silhouette and Davies--Bouldin scores. Adjusted Rand index measures agreement between assignments from different seeds \citep{rousseeuw1987silhouettes,davies1979cluster,hubert1985comparing}. Related approaches learn representations and assignments jointly using autoencoders or graph attention \citep{xie2016unsupervised,wang2019attributed}. These methods motivate future comparisons with the centroid-based segmentation in this study.

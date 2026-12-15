@@ -1,0 +1,7 @@
+\section{Limitations}
+
+The activity flag is a monthly status proxy. The data lack account closure and outreach outcomes, so the experiments cannot measure permanent attrition or treatment effects. The early period with no observed activity changes limits the history available for inactivity training. Missing future observations reduce the evaluated cohort and can bias estimates if their customers differ systematically from those with complete records.
+
+The labeled panel covers a single bank and $17$ months. Each reported test uses one outcome month, which leaves uncertainty about seasonal stability and transfer to other banks. Recommendation metrics also combine common and rare products whose training support differs. Complete-case ranking metrics describe customers with all product states observed. Segmentation reflects the chosen feature weights and the fit period. Operational validity of segments and their effect on outreach remain unevaluated.
+
+Each neural configuration was run with one seed, and its reported validation score was used to select the checkpoint. The small MAP@$7$ differences between blends may vary across seeds or additional test windows.

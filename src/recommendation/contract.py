@@ -73,13 +73,23 @@ def fixed_frames(path, columns, batch_size):
 
 
 class PreparedData:
-    def __init__(self, path):
+    def __init__(self, path, *, exclude_numeric=()):
         self.path = path
         self.manifest = read_json(path / "manifest.json")
         self.products = tuple(read_json(path / "product_order.json"))
         if len(self.products) != 24 or len(set(self.products)) != 24:
             raise ValueError("Expected 24 unique product IDs.")
         schema = self.manifest["feature_schema"]
+        excluded = set(exclude_numeric)
+        if excluded:
+            unknown = excluded.difference(schema["numeric"])
+            if unknown:
+                raise ValueError(f"Unknown numeric features to exclude: {sorted(unknown)}")
+            schema = {
+                **schema,
+                "numeric": [column for column in schema["numeric"] if column not in excluded],
+            }
+            self.manifest["feature_schema"] = schema
         self.numeric = schema["numeric"]
         self.categorical = schema["categorical"]
         self.cardinalities = [

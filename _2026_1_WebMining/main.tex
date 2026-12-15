@@ -1,0 +1,48 @@
+\documentclass[11pt]{article}
+
+\usepackage[preprint]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T5,T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+
+\title{Are You Still Banking With Us?}
+
+\author{My Anh Tran-Nguyen \\
+  SoICT, HUST, Hanoi, Vietnam \\
+  \texttt{Anh.TNM235474@sis.hust.edu.vn}
+  \And
+  Huyen Nguyen Thu \\
+  SoICT, HUST, Hanoi, Vietnam \\
+  \texttt{Huyen.NT235507@sis.hust.edu.vn}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Monthly banking records can support decisions about which customers may become inactive and which products they may add. We study these tasks using $13{,}647{,}309$ Santander customer-month observations and a common feature pipeline that uses only information available in the prediction month. On the held-out three-month inactivity cohort, LightGBM reaches an average precision of $0.1356$ compared with $0.0901$ for logistic regression. For next-month recommendation, we compare popularity, per-product LightGBM, neural rankers, and blended scores. The validation-selected blend combines LightGBM with the $(256,128)$ Addition network. On the recommendation test, it reaches MAP@$7$ of $0.026590$ and Recall@$3$ of $91.90\%$, compared with $0.026212$ and $90.89\%$ for standalone LightGBM. Frozen-centroid segmentation achieves a test silhouette of $0.124$, down from $0.135$ on validation.
+\end{abstract}
+
+\noindent Keywords\enspace customer inactivity, product recommendation, temporal validation, gradient boosting, customer segmentation
+
+\input{section/1_introduction}
+\input{section/2_literature_review}
+\input{section/3_dataset}
+\input{section/4_method}
+\input{section/5_experiment}
+\input{section/6_ablation_study}
+\input{section/7_limitation}
+\input{section/8_conclusion_and_future_work}
+
+\bibliography{cite}
+
+\appendix
+\input{section/appendix_configurations}
+
+\end{document}
