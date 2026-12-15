@@ -57,18 +57,20 @@ class SnapshotPanel:
         return pd.DataFrame(counts)
 
 
+def baseline_profile(clean, month):
+    start = clean["fecha_alta"]
+    elapsed = (month.year - start.dt.year) * 12 + month.month - start.dt.month
+    from_dates = elapsed.where(elapsed.ge(0) & start.le(clean[SNAPSHOT_DATE])).astype("Float64")
+    return clean.drop(columns=list(EXCLUDED_FEATURES), errors="ignore").assign(
+        tenure_from_dates=from_dates,
+    )
+
+
 def feature_frame(clean, month, panel):
     ids = clean[CUSTOMER]
     lagged = panel.product_statuses(month - 1).reindex(ids).reset_index(drop=True)
     has_lag_record = ids.isin(panel.product_statuses(month - 1).index)
-    start = clean["fecha_alta"]
-    elapsed = (month.year - start.dt.year) * 12 + month.month - start.dt.month
-    from_dates = elapsed.where(elapsed.ge(0) & start.le(clean[SNAPSHOT_DATE])).astype("Float64")
-    base = clean.drop(columns=list(EXCLUDED_FEATURES), errors="ignore")
-    base = base.assign(
-        tenure_from_dates=from_dates,
-        product_lag_record_missing=~has_lag_record,
-    )
+    base = baseline_profile(clean, month).assign(product_lag_record_missing=~has_lag_record)
     return pd.concat([
         base,
         lagged.add_prefix("lag1__"),

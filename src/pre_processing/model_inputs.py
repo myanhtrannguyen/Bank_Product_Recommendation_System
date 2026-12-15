@@ -91,10 +91,21 @@ def json_number(value, fallback=0.0):
     return fallback if pd.isna(value) else float(value)
 
 
+def median_from_counts(counts):
+    if not counts:
+        return 0.0
+    values, frequencies = zip(*sorted(counts.items()))
+    cumulative = np.cumsum(frequencies)
+    total = int(cumulative[-1])
+    middle = np.searchsorted(cumulative, [(total + 1) // 2, total // 2 + 1])
+    return float((int(values[middle[0]]) + int(values[middle[1]])) / 2)
+
+
 class TaskPreprocessor:
     def __init__(
         self, task, products, categorical, representation, tenure_agreement,
-        tenure_min_rows, income_min_province_count,
+        tenure_min_rows, income_min_province_count, *, extra_binary_fields=(),
+        history_numeric_fields=(), history_passthrough=(),
     ):
         self.task = task
         self.categorical = categorical
@@ -103,15 +114,21 @@ class TaskPreprocessor:
         self.tenure_agreement = tenure_agreement
         self.tenure_min_rows = tenure_min_rows
         self.income_min_province_count = income_min_province_count
-        self.binary_fields = (ACTIVITY, *products, *(f"lag1__{product}" for product in products))
+        self.binary_fields = (
+            ACTIVITY, *products, *(f"lag1__{product}" for product in products), *extra_binary_fields,
+        )
+        self.history_numeric_fields = history_numeric_fields
+        self.history_passthrough = history_passthrough
         self.numeric_input = [*NUMERIC_FIELDS, "cod_prov", "tenure_from_dates"]
         self.fit_columns = list(dict.fromkeys(
-            [CUSTOMER, MONTH, *self.numeric_input, *self.binary_fields, *categorical],
+            [CUSTOMER, MONTH, *self.numeric_input, *self.binary_fields,
+             *self.history_numeric_fields, *categorical],
         ))
 
     def fit(self, frames):
         levels = {column: set() for column in self.categorical}
         zeros, ones = Counter(), Counter()
+        history_counts = {column: Counter() for column in self.history_numeric_fields}
         numeric_batches = []
         train_rows = 0
 
@@ -123,6 +140,8 @@ class TaskPreprocessor:
             ones.update(binary.eq(1).sum().to_dict())
             for column in self.categorical:
                 levels[column].update(frame[column].dropna().unique().tolist())
+            for column, counts in history_counts.items():
+                counts.update(frame[column].value_counts().to_dict())
 
         if not train_rows:
             raise ValueError(f"No eligible train rows were found for {self.task}. Check its split windows.")
@@ -156,6 +175,10 @@ class TaskPreprocessor:
             TENURE: json_number(tenure.median()),
             INCOME: json_number(numeric[INCOME].median()),
         }
+        self.history_medians = {
+            column: median_from_counts(counts) for column, counts in history_counts.items()
+        }
+        self.empty_fit_columns.extend(column for column, counts in history_counts.items() if not counts)
         province = numeric.dropna(subset=["cod_prov", INCOME]).groupby("cod_prov")[INCOME].agg(
             ["count", "median"],
         )
@@ -244,6 +267,15 @@ class TaskPreprocessor:
                 "filled_from_train": int(missing.sum()),
             })
 
+        for column, median in self.history_medians.items():
+            missing = frame[column].isna()
+            out[f"missing__{column}"] = missing
+            out[column] = frame[column].astype("Float32").fillna(median).astype("float32")
+            audit.append({
+                "column": column, "missing_before": int(missing.sum()),
+                "filled_from_train": int(missing.sum()),
+            })
+
         for column, mapping in self.category_maps.items():
             values = frame[column]
             encoded = values.map(mapping)
@@ -256,7 +288,10 @@ class TaskPreprocessor:
                 "encoded_missing": int(values.isna().sum()), "encoded_unseen": int(unknown.sum()),
             })
 
-        out.update({column: frame[column] for column in (*QUALITY_FLAGS, *HISTORICAL_COUNTS)})
+        out.update({
+            column: frame[column]
+            for column in (*QUALITY_FLAGS, *HISTORICAL_COUNTS, *self.history_passthrough)
+        })
         result = pd.concat([frame[list(IDENTIFIERS)], pd.DataFrame(out, index=frame.index)], axis=1)
         return result, audit, distribution
 
@@ -266,6 +301,7 @@ class TaskPreprocessor:
             "representation": self.representation,
             "train_rows": self.train_rows,
             "numeric_medians": self.medians,
+            "history_numeric_medians": self.history_medians,
             "province_income_minimum_count": self.income_min_province_count,
             "province_income_observation_counts": self.province_income_counts,
             "province_income_medians": self.province_income,
