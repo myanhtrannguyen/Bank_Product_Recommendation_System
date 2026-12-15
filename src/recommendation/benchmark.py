@@ -173,17 +173,9 @@ def predict_nn(models, data, batch, device, config):
     return result
 
 
-def month_totals(
-    month, split, data, models, scorer, boosters, booster_config, baseline, preprocessed,
-    config, device, frozen, destination,
-):
+def scoring_batches(month, split, data, scorer, boosters, booster_config, baseline, preprocessed,
+                    config, *, extra_history_columns=()):
     products = data.products
-    train_validation = frozen is None
-    names = ["popularity", "gbm", *models]
-    if frozen is not None:
-        names.extend(f"gbm_plus_{name}" for name in frozen)
-    totals = {name: MaskedRankingTotals(products) for name in names}
-    grid = {name: {alpha: RankingTotals(products) for alpha in ALPHAS} for name in models} if train_validation else {}
     size = config["comparison_batch_size"]
     period = pd.Period(month, freq="M")
     part = Partition(scorer.training / "history" / f"{month}.parquet", period, period + 1)
@@ -197,33 +189,54 @@ def month_totals(
     }
     batches = data.batches(month, size, outcomes=True)
     # Use canonical row chunks even if the original and prepared Parquet row groups differ.
-    raw_frames = fixed_frames(part.path, scorer.columns, size)
+    columns = list(dict.fromkeys([*scorer.columns, *extra_history_columns]))
+    raw_frames = fixed_frames(part.path, columns, size)
+    scored_rows = 0
+    for batch, raw, pop_archived, gbm_archived in zip(
+        batches, raw_frames, archives["popularity"], archives["gbm"], strict=True,
+    ):
+        ids = batch.keys[CUSTOMER_ID]
+        if (
+            not np.array_equal(ids.to_numpy(), raw[CUSTOMER_ID].to_numpy())
+            or not raw[AS_OF_MONTH].eq(month).all()
+        ):
+            raise ValueError(f"GBM history and NN input keys disagree at {month}.")
+        current, next_owned = truth.lookup(ids)
+        if not np.array_equal(current, batch.owned_now) or not np.array_equal(next_owned, batch.owned_next):
+            raise ValueError(f"Prepared labels or candidate statuses differ from cleaned snapshots at {month}.")
+        pop_ranks = archived_ranks(pop_archived, batch, products)
+        gbm_ranks = archived_ranks(gbm_archived, batch, products)
+        gbm_scores = predict_products(
+            boosters, products, booster_config, scorer.predictors(raw), batch.candidates, config["gbm_threads"],
+        )
+        scored_rows += len(ids)
+        yield batch, raw, pop_ranks, gbm_ranks, gbm_scores
+    if scored_rows != len(truth.baseline):
+        raise ValueError(f"Prepared cohorts do not cover the full snapshot at {month}.")
+
+
+def month_totals(
+    month, split, data, models, scorer, boosters, booster_config, baseline, preprocessed,
+    config, device, frozen, destination,
+):
+    products = data.products
+    train_validation = frozen is None
+    names = ["popularity", "gbm", *models]
+    if frozen is not None:
+        names.extend(f"gbm_plus_{name}" for name in frozen)
+    totals = {name: MaskedRankingTotals(products) for name in names}
+    grid = {name: {alpha: RankingTotals(products) for alpha in ALPHAS} for name in models} if train_validation else {}
     rank_drift = 0
     with ExitStack() as stack:
         writers = {
             name: stack.enter_context(parquet_batches(destination / "rankings" / name / f"{month}.parquet"))
             for name in names if name not in REFERENCE_NAMES
         } if split == "test" and config["save_test_rankings"] else {}
-        for batch, raw, pop_archived, gbm_archived in zip(
-            batches, raw_frames, archives["popularity"], archives["gbm"], strict=True,
+        for batch, _, pop_ranks, gbm_ranks, gbm_scores in scoring_batches(
+            month, split, data, scorer, boosters, booster_config, baseline, preprocessed, config,
         ):
-            ids = batch.keys[CUSTOMER_ID]
-            if (
-                not np.array_equal(ids.to_numpy(), raw[CUSTOMER_ID].to_numpy())
-                or not raw[AS_OF_MONTH].eq(month).all()
-            ):
-                raise ValueError(f"GBM history and NN input keys disagree at {month}.")
-            current, next_owned = truth.lookup(ids)
-            if not np.array_equal(current, batch.owned_now) or not np.array_equal(next_owned, batch.owned_next):
-                raise ValueError(f"Prepared labels or candidate statuses differ from cleaned snapshots at {month}.")
             positives, complete = batch.evaluation()
             candidates = batch.candidates
-            pop_ranks = archived_ranks(pop_archived, batch, products)
-            gbm_ranks = archived_ranks(gbm_archived, batch, products)
-
-            gbm_scores = predict_products(
-                boosters, products, booster_config, scorer.predictors(raw), candidates, config["gbm_threads"],
-            )
             replay_ranks = top_candidates(gbm_scores, candidates)
             rank_drift += int(np.any(replay_ranks != gbm_ranks, axis=1).sum())
             nn_scores = predict_nn(models, data, batch, device, config)
@@ -253,8 +266,6 @@ def month_totals(
                 if name in writers:
                     writers[name](rankings_frame(batch, nn_scores[name], ranks, products))
 
-    if totals["gbm"].scored != len(truth.baseline):
-        raise ValueError(f"Prepared cohorts do not cover the full snapshot at {month}.")
     return totals, grid, rank_drift
 
 

@@ -265,6 +265,23 @@ python -m src.segmentation.kmeans evaluate \
 
 MiniBatchKMeans fits on October 2015. November and December inform configuration selection. The frozen model assigns clusters to later snapshots. The fixed graph represents similarity between cluster centroids. The directed transition table counts the same customers across consecutive months. [Segmentation configuration](configs/segmentation_graph.yaml)
 
+### 7. Train deep segmentation and benchmark cluster-assisted ranking
+
+The runner uses the standard dataset paths and the saved CUDA module benchmark. Set `PYTHON_BIN` to the interpreter in the server environment when needed.
+
+```bash
+bash scripts/run_graph_roadmap.sh
+```
+
+Use `segmentation` to fit C1, C3, and C4 in isolation, or `ranking` to evaluate C2 and J0–J3 from saved artifacts. The ranking stage reuses the C0 model or fits it if its artifact is missing. The runner also accepts the `TRAINING_DIR`, `PREPROCESSED_DIR`, `BASELINE_DIR`, `BENCHMARK_DIR`, `PREPARED_DIR`, `C0_DIR`, `DEEP_SEGMENTATION_DIR`, and `CLUSTER_RANKING_DIR` environment variables for existing runs with custom paths.
+
+C1 fits a masked autoencoder and applies MiniBatchKMeans in the latent space. C3 and C4 use the same representative nodes, kNN graph, and clustering objective within each seed. C3 uses fixed edge weights. C4 learns graph attention with the initial edge weights as a prior. Each family selects a configuration by validation silhouette in the shared unweighted feature space. Completed seed trials are reused when restarting the same run. The configuration and training settings are in [segmentation_extended.yaml](configs/segmentation_extended.yaml).
+
+The ranking stage holds the selected R4 model and its blend weight fixed. It estimates cluster acquisition rates on October–December 2015 inputs with outcomes known by the first recommendation validation month. The rate denominator is known, eligible customer-product pairs. C0 uses hard assignments and C4 uses soft memberships. The rates enter the final blend after fitting the ranker, so the experiment uses no cluster-rate features in ranker training. Validation MAP@7 selects the shrinkage, smoothing, and blend settings, including the option to retain R4. The selected settings are evaluated on the April–May 2016 window.
+
+- `experiments/segmentation/deep/` contains the C1, C3, and C4 artifacts, validation metrics by seed, seed agreement, and `segmentation_comparison.csv`.
+- `experiments/recommendation/cluster-assisted/` contains train pair counts, rate estimates, the validation grid, and `cluster_assisted_comparison.csv`. The `graph_effect_at_fixed_weights.csv` report compares each selected graph blend with its unsmoothed counterpart at the same shrinkage and blend weight.
+
 ## Reports and checks
 
 | Stage | Main output |
@@ -285,4 +302,4 @@ Run the synthetic checks after installing the extended dependencies.
 python -m unittest discover -s tests
 ```
 
-The [experiment plan](docs/plan_nn_ensemble_graph_clustering.md) covers the next additions, including autoencoder and graph-attention clustering, cluster-assisted ranking, and an integrated decision layer.
+The [experiment plan](docs/plan_nn_ensemble_graph_clustering.md) describes the graph experiments and the proposed integrated decision layer.
