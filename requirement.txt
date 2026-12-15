@@ -1,0 +1,8 @@
+joblib
+lightgbm>=4.3
+matplotlib
+numpy
+pandas>=2.0
+pyarrow
+scikit-learn>=1.2
+threadpoolctl

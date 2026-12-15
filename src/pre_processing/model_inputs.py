@@ -125,6 +125,30 @@ class TaskPreprocessor:
              *self.history_numeric_fields, *categorical],
         ))
 
+    @classmethod
+    def from_state(cls, state, products, *, extra_binary_fields=(), history_passthrough=()):
+        """Restore scoring parameters from the fitted JSON without fitting on scoring rows."""
+        tenure = state["tenure_recovery"]
+        processor = cls(
+            state["task"], products, tuple(state["category_values"]), state["representation"],
+            tenure["minimum_agreement"], tenure["minimum_comparisons"],
+            state["province_income_minimum_count"],
+            extra_binary_fields=extra_binary_fields,
+            history_numeric_fields=tuple(state.get("history_numeric_medians", {})),
+            history_passthrough=history_passthrough,
+        )
+        processor.tenure_rule = tenure
+        processor.medians = state["numeric_medians"]
+        processor.history_medians = state.get("history_numeric_medians", {})
+        processor.province_income = state["province_income_medians"]
+        processor.province_income_counts = state["province_income_observation_counts"]
+        processor.category_maps = state["category_values"]
+        processor.binary_medians = state["binary_medians"]
+        processor.normalization = state["standardization"]
+        processor.empty_fit_columns = state["all_missing_training_columns"]
+        processor.train_rows = state["train_rows"]
+        return processor
+
     def fit(self, frames):
         levels = {column: set() for column in self.categorical}
         zeros, ones = Counter(), Counter()
