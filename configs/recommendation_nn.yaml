@@ -1,0 +1,21 @@
+schema_version: 1
+windows:
+  benchmark:
+    train: [2015-01, 2015-12]
+    valid: [2016-01, 2016-03]
+    test: [2016-04, 2016-04]
+  demo-feb:
+    train: [2015-01, 2015-10]
+    valid: [2015-11, 2015-12]
+    test: [2016-02, 2016-02]
+    cutoff: 2016-02
+fallback_strength: 20.0
+hidden_width: 512
+dropout: 0.2
+learning_rate: 0.001
+weight_decay: 0.0001
+batch_size: 1024
+epochs: 20
+patience: 3
+seed: 42
+comparison_seeds: [42, 2026, 3407]

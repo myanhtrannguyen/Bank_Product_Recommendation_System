@@ -11,20 +11,27 @@ from ..pre_processing.panel import ACTIVITY_FIRST_TARGET, baseline_profile
 CUSTOMER_ID = "customer_id"
 AS_OF_MONTH = "as_of_month"
 PUBLIC_KEYS = {CUSTOMER: CUSTOMER_ID, MONTH: AS_OF_MONTH}
-MAX_LAG = 3
 UNKNOWN = -1
 LAG_RECORD_FLAGS = ("product_lag_record_missing", "lag2_record_missing", "lag3_record_missing")
+EXTENDED_LAGS = (1, 2, 3, 6)
+EXTENDED_WINDOWS = (1, 3, 6)
 HISTORY_PASSTHROUGH = (
     "months_observed", *LAG_RECORD_FLAGS[1:],
     "products_added_1m", "products_dropped_1m", "product_pairs_observed_1m",
     "products_added_3m", "products_dropped_3m", "product_pairs_observed_3m",
 )
+EXTENDED_PASSTHROUGH = (
+    *HISTORY_PASSTHROUGH, "lag6_record_missing",
+    "products_added_6m", "products_dropped_6m", "product_pairs_observed_6m",
+    *(f"product_{event}_events_{window}m"
+      for window in EXTENDED_WINDOWS for event in ("addition", "removal")),
+)
 
 
-def binary_history_fields(products):
+def binary_history_fields(products, lags=(1, 2, 3)):
     return (
-        *(f"lag{lag}__{product}" for lag in (2, 3) for product in products),
-        *(f"lag{lag}__{ACTIVITY}" for lag in range(1, MAX_LAG + 1)),
+        *(f"lag{lag}__{product}" for lag in lags if lag != 1 for product in products),
+        *(f"lag{lag}__{ACTIVITY}" for lag in lags),
     )
 
 
@@ -52,9 +59,12 @@ class MonthStatus:
 
 
 class CustomerHistory:
-    def __init__(self, first_month, products):
+    def __init__(self, first_month, products, *, extended=False):
         self.first_month = first_month
         self.products = products
+        self.lags = EXTENDED_LAGS if extended else (1, 2, 3)
+        self.windows = EXTENDED_WINDOWS if extended else (1, 3)
+        self.extended = extended
         self.customers = pd.Index([], dtype="uint32")
         self.last_addition = np.empty((0, len(products)), dtype=np.int32)
         self.streak = np.empty((0, len(products)), dtype=np.int16)
@@ -104,12 +114,16 @@ class CustomerHistory:
         added_any = np.zeros_like(current, dtype=bool)
         dropped_any = np.zeros_like(current, dtype=bool)
         pairs_seen = np.zeros(len(ids), dtype=np.int16)
+        additions_seen = np.zeros(len(ids), dtype=np.int16)
+        removals_seen = np.zeros(len(ids), dtype=np.int16)
         newer = current
-        for lag, record_flag in enumerate(LAG_RECORD_FLAGS, start=1):
+        for lag in range(1, max(self.lags) + 1):
             older, activity_lag, seen = self.align(month - lag, ids)
-            fields.update(nullable_fields(older, tuple(f"lag{lag}__{p}" for p in self.products)))
-            fields[f"lag{lag}__{ACTIVITY}"] = pd.arrays.IntegerArray(activity_lag, activity_lag == UNKNOWN)
-            fields[record_flag] = ~seen
+            if lag in self.lags:
+                fields.update(nullable_fields(older, tuple(f"lag{lag}__{p}" for p in self.products)))
+                fields[f"lag{lag}__{ACTIVITY}"] = pd.arrays.IntegerArray(activity_lag, activity_lag == UNKNOWN)
+                record_flag = LAG_RECORD_FLAGS[0] if lag == 1 else f"lag{lag}_record_missing"
+                fields[record_flag] = ~seen
 
             adds = (older == 0) & (newer == 1)
             drops = (older == 1) & (newer == 0)
@@ -117,20 +131,28 @@ class CustomerHistory:
             pairs_seen += observed_pairs
             added_any |= adds
             dropped_any |= drops
+            if self.extended:
+                additions_seen += adds.sum(axis=1, dtype=np.int16)
+                removals_seen += drops.sum(axis=1, dtype=np.int16)
             if lag == 1:
-                fields["products_added_1m"] = adds.sum(axis=1, dtype=np.int16)
-                fields["products_dropped_1m"] = drops.sum(axis=1, dtype=np.int16)
-                fields["product_pairs_observed_1m"] = observed_pairs
+                if not self.extended:
+                    fields["products_added_1m"] = adds.sum(axis=1, dtype=np.int16)
+                    fields["products_dropped_1m"] = drops.sum(axis=1, dtype=np.int16)
+                    fields["product_pairs_observed_1m"] = observed_pairs
                 self.update_persistent_fields(
                     fields, positions, current, older, activity, activity_lag, adds, month,
                 )
+            if lag in self.windows and (self.extended or lag != 1):
+                fields[f"products_added_{lag}m"] = added_any.sum(axis=1, dtype=np.int16)
+                fields[f"products_dropped_{lag}m"] = dropped_any.sum(axis=1, dtype=np.int16)
+                fields[f"product_pairs_observed_{lag}m"] = pairs_seen.copy()
+                if self.extended:
+                    fields[f"product_addition_events_{lag}m"] = additions_seen.copy()
+                    fields[f"product_removal_events_{lag}m"] = removals_seen.copy()
             newer = older
 
-        fields["products_added_3m"] = added_any.sum(axis=1, dtype=np.int16)
-        fields["products_dropped_3m"] = dropped_any.sum(axis=1, dtype=np.int16)
-        fields["product_pairs_observed_3m"] = pairs_seen
         self.recent[month] = MonthStatus(ids, current, activity)
-        self.recent = {date: state for date, state in self.recent.items() if date > month - MAX_LAG}
+        self.recent = {date: state for date, state in self.recent.items() if date > month - max(self.lags)}
         self.last_month = month
         return pd.concat([baseline_profile(clean, month), pd.DataFrame(fields, index=clean.index)], axis=1)
 
@@ -166,8 +188,8 @@ class CustomerHistory:
         )))
 
 
-def write_monthly_history(clean_dir, destination, months, products):
-    history = CustomerHistory(months[0], products)
+def write_monthly_history(clean_dir, destination, months, products, *, extended=False):
+    history = CustomerHistory(months[0], products, extended=extended)
     rows = []
     for month in months:
         clean = pd.read_parquet(clean_dir / f"{month}.parquet")
@@ -176,6 +198,7 @@ def write_monthly_history(clean_dir, destination, months, products):
         rows.append({
             AS_OF_MONTH: str(month),
             "customers": len(features),
-            **{flag: int(features[flag].sum()) for flag in LAG_RECORD_FLAGS},
+            **{flag: int(features[flag].sum())
+               for flag in (*LAG_RECORD_FLAGS, "lag6_record_missing") if flag in features},
         })
     return rows

@@ -1,0 +1,14 @@
+schema_version: 1
+fit_month: 2015-10
+validation_months: [2015-11, 2015-12]
+test_month: 2016-02
+transition_months: [2015-10, 2015-11, 2015-12, 2016-01, 2016-02]
+cluster_counts: [3, 4, 5, 6]
+seeds: [42, 2026, 3407]
+n_init: 3
+batch_size: 4096
+metric_sample_size: 10000
+weight_schemes:
+  initial: {ownership: 0.5, history: 0.3, profile: 0.2}
+  equal: {ownership: 1, history: 1, profile: 1}
+  behavior: {ownership: 0.35, history: 0.5, profile: 0.15}
