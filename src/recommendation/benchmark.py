@@ -15,7 +15,9 @@ from ..baselines.data import (
 )
 from ..baselines.estimators import import_lightgbm
 from ..baselines.metrics import RankingTotals, top_candidates
-from ..experiment_io import ROOT, atomic_file, atomic_json, package_versions, read_config, staged_directory
+from ..experiment_io import (
+    ROOT, atomic_file, atomic_json, package_versions, read_config, sha256_file, staged_directory,
+)
 from ..feature_engineering.history import AS_OF_MONTH, CUSTOMER_ID
 from ..pre_processing.panel import TARGET_MONTH
 from ..pre_processing.preprocess import DATA_DIR
