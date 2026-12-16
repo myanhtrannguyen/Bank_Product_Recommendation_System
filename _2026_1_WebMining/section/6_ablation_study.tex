@@ -13,15 +13,17 @@ For the feature ablations, we hold LightGBM and its ensemble weight $\alpha=0.1$
   \setlength{\tabcolsep}{5pt}
   \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
-    & & & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    & & & \multicolumn{2}{c}{\textbf{Validation}} & \multicolumn{2}{c}{\textbf{Test}} \\
     \cmidrule(lr){4-5}\cmidrule(l){6-7}
-    Neural input variant & Numeric & Epoch & MAP@$7$ & Recall@$3$ & MAP@$7$ & Recall@$3$ \\
+    \textbf{Neural input variant} & \textbf{Numeric} & \textbf{Epoch}
+      & \textbf{MAP@7}~$\uparrow$ & \textbf{Recall@3}~$\uparrow$
+      & \textbf{MAP@7}~$\uparrow$ & \textbf{Recall@3}~$\uparrow$ \\
     \midrule
-    Full history (R4) & $379$ & $6$ & $0.028828$ & $91.14\%$ & $0.026590$ & $91.90\%$ \\
-    Current fields only & $60$ & $6$ & $0.027945$ & $90.88\%$ & $0.025752$ & $91.69\%$ \\
-    Without product history & $72$ & $6$ & $0.028266$ & $90.86\%$ & $0.026161$ & $91.80\%$ \\
-    Without activity history & $368$ & $4$ & $0.028753$ & $91.49\%$ & $0.026415$ & $92.02\%$ \\
-    Without missingness flags & $199$ & $6$ & $0.028848$ & $91.76\%$ & $0.026571$ & $92.46\%$ \\
+    \textbf{Full history (R4)} & $379$ & $6$ & \underline{$0.028828$} & $91.14\%$ & \textbf{0.026590} & $91.90\%$ \\
+    \textbf{Current fields only} & $60$ & $6$ & $0.027945$ & $90.88\%$ & $0.025752$ & $91.69\%$ \\
+    \textbf{Without product history} & $72$ & $6$ & $0.028266$ & $90.86\%$ & $0.026161$ & $91.80\%$ \\
+    \textbf{Without activity history} & $368$ & $4$ & $0.028753$ & \underline{$91.49\%$} & $0.026415$ & \underline{$92.02\%$} \\
+    \textbf{Without missingness flags} & $199$ & $6$ & \textbf{0.028848} & \textbf{91.76\%} & \underline{$0.026571$} & \textbf{92.46\%} \\
     \bottomrule
   \end{tabular}
   \caption{Neural input ablations evaluated on the ensemble output. All variants retain $15$ categorical fields and the same LightGBM component.}
@@ -40,13 +42,15 @@ The C0 weight comparison holds the snapshots, seeds, and validation samples fixe
   \setlength{\tabcolsep}{5pt}
   \begin{tabular}{@{}lrrrrrrr@{}}
     \toprule
-    & & & \multicolumn{3}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    & & & \multicolumn{3}{c}{\textbf{Validation}} & \multicolumn{2}{c}{\textbf{Test}} \\
     \cmidrule(lr){4-6}\cmidrule(l){7-8}
-    C0 weight scheme & $k$ & Seed & Silhouette & DB & ARI & Silhouette & DB \\
+    \textbf{C0 weight scheme} & $\boldsymbol{k}$ & \textbf{Seed}
+      & \textbf{Silhouette}~$\uparrow$ & \textbf{DB}~$\downarrow$ & \textbf{ARI}~$\uparrow$
+      & \textbf{Silhouette}~$\uparrow$ & \textbf{DB}~$\downarrow$ \\
     \midrule
-    Initial & $3$ & $3407$ & $0.1354$ & $2.7584$ & $0.5525$ & $0.1237$ & $2.8729$ \\
-    Equal & $4$ & $2026$ & $0.1466$ & $3.6234$ & $0.5889$ & $0.1373$ & $3.9911$ \\
-    Behavior & $3$ & $42$ & $0.1824$ & $2.4476$ & $0.9687$ & $0.1738$ & $2.6095$ \\
+    \textbf{Initial} & $3$ & $3407$ & $0.1354$ & \underline{$2.7584$} & $0.5525$ & $0.1237$ & \underline{$2.8729$} \\
+    \textbf{Equal} & $4$ & $2026$ & \underline{$0.1466$} & $3.6234$ & \underline{$0.5889$} & \underline{$0.1373$} & $3.9911$ \\
+    \textbf{Behavior} & $3$ & $42$ & \textbf{0.1824} & \textbf{2.4476} & \textbf{0.9687} & \textbf{0.1738} & \textbf{2.6095} \\
     \bottomrule
   \end{tabular}
   \caption{C0 block-weight ablation. Validation silhouette and Davies--Bouldin (DB) are means across the two snapshots for the selected seed. Adjusted Rand index (ARI) is averaged over seed pairs at the selected $k$.}
@@ -61,14 +65,17 @@ The deep representation comparison in Table~\ref{tab:cluster-deep} uses the init
   \setlength{\tabcolsep}{5pt}
   \begin{tabular}{@{}lrrrrrrr@{}}
     \toprule
-    & & & \multicolumn{2}{c}{Validation} & \multicolumn{3}{c}{Test} \\
+    & & & \multicolumn{2}{c}{\textbf{Validation}} & \multicolumn{3}{c}{\textbf{Test}} \\
     \cmidrule(lr){4-5}\cmidrule(l){6-8}
-    Model & $k$ & Seed & Silhouette & ARI & Silhouette & DB & Embedding silhouette \\
+    \textbf{Model} & $\boldsymbol{k}$ & \textbf{Seed}
+      & \textbf{Silhouette}~$\uparrow$ & \textbf{ARI}~$\uparrow$
+      & \textbf{Silhouette}~$\uparrow$ & \textbf{DB}~$\downarrow$
+      & \shortstack[r]{\textbf{Embedding}\\\textbf{silhouette}~$\uparrow$} \\
     \midrule
-    C0 K-means (initial) & $3$ & $3407$ & $0.1354$ & $0.5525$ & $0.1237$ & $2.8729$ & \textemdash \\
-    C1 Autoencoder + K-means & $3$ & $42$ & $0.3232$ & $0.4325$ & $0.3175$ & $3.1748$ & $0.3994$ \\
-    C3 Fixed graph encoder & $4$ & $3407$ & $0.1638$ & $0.4505$ & $0.1676$ & $2.7163$ & $0.4219$ \\
-    C4 Graph attention & $4$ & $3407$ & $0.1641$ & $0.4670$ & $0.1674$ & $2.6417$ & $0.4192$ \\
+    \textbf{C0 K-means (initial)} & $3$ & $3407$ & $0.1354$ & \textbf{0.5525} & $0.1237$ & $2.8729$ & \textemdash \\
+    \textbf{C1 Autoencoder + K-means} & $3$ & $42$ & \textbf{0.3232} & $0.4325$ & \textbf{0.3175} & $3.1748$ & $0.3994$ \\
+    \textbf{C3 Fixed graph encoder} & $4$ & $3407$ & $0.1638$ & $0.4505$ & \underline{$0.1676$} & \underline{$2.7163$} & \textbf{0.4219} \\
+    \textbf{C4 Graph attention} & $4$ & $3407$ & \underline{$0.1641$} & \underline{$0.4670$} & $0.1674$ & \textbf{2.6417} & \underline{$0.4192$} \\
     \bottomrule
   \end{tabular}
   \caption{Representation comparison at the initial block weights. The main silhouette and DB columns use the same unweighted feature space. Embedding silhouette uses each model's own learned representation.}
@@ -85,15 +92,17 @@ The cluster-assisted comparison holds R4 fixed and uses C0 with the initial weig
   \setlength{\tabcolsep}{5pt}
   \begin{tabular}{@{}lrrrrr@{}}
     \toprule
-    & & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    & & \multicolumn{2}{c}{\textbf{Validation}} & \multicolumn{2}{c}{\textbf{Test}} \\
     \cmidrule(lr){3-4}\cmidrule(l){5-6}
-    Variant & Selected $\rho$ & MAP@$7$ & Recall@$3$ & MAP@$7$ & Recall@$3$ \\
+    \textbf{Variant} & \textbf{Selected} $\boldsymbol{\rho}$
+      & \textbf{MAP@7}~$\uparrow$ & \textbf{Recall@3}~$\uparrow$
+      & \textbf{MAP@7}~$\uparrow$ & \textbf{Recall@3}~$\uparrow$ \\
     \midrule
-    R4 ensemble & \textemdash & $0.0288280$ & $91.14\%$ & $0.0265898$ & $91.90\%$ \\
-    J0 C0 rates & $0$ & $0.0288425$ & $90.99\%$ & $0.0265652$ & $91.64\%$ \\
-    J1 C0 rates, fixed graph (C2) & $0$ & $0.0288425$ & $90.99\%$ & $0.0265652$ & $91.64\%$ \\
-    J2 C4 rates & $0$ & $0.0288373$ & $90.96\%$ & $0.0265905$ & $91.60\%$ \\
-    J3 C4 rates, learned graph & $0$ & $0.0288373$ & $90.96\%$ & $0.0265905$ & $91.60\%$ \\
+    \textbf{R4 ensemble} & \textemdash & $0.0288280$ & \textbf{91.14\%} & \underline{$0.0265898$} & \textbf{91.90\%} \\
+    \textbf{J0 C0 rates} & $0$ & \textbf{0.0288425} & \underline{$90.99\%$} & $0.0265652$ & \underline{$91.64\%$} \\
+    \textbf{J1 C0 rates, fixed graph (C2)} & $0$ & \textbf{0.0288425} & \underline{$90.99\%$} & $0.0265652$ & \underline{$91.64\%$} \\
+    \textbf{J2 C4 rates} & $0$ & \underline{$0.0288373$} & $90.96\%$ & \textbf{0.0265905} & $91.60\%$ \\
+    \textbf{J3 C4 rates, learned graph} & $0$ & \underline{$0.0288373$} & $90.96\%$ & \textbf{0.0265905} & $91.60\%$ \\
     \bottomrule
   \end{tabular}
   \caption{Cluster-assisted ranking on the recommendation module split. All J variants use the same frozen R4 ensemble and validation-selected $\beta=20$ and $\lambda=0.05$.}

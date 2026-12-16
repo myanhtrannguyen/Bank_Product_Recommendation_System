@@ -1,0 +1,16 @@
+\section{February 2016 Web Demo}
+\label{sec:demo}
+
+\subsection{Model Selection and Forecast Origin}
+
+The website uses the end of February $2016$ as its forecast origin. LightGBM scores customers who are active in February for inactivity in May $2016$ (Table~\ref{tab:inactive-results}). R4 combines per-product LightGBM with the $(256,128)$ Addition network to rank up to seven currently unowned products for March $2016$ (Table~\ref{tab:rec-results}). The website shows assignments from the frozen C0 MiniBatch K-means model with behavior weights and $k=3$. Among the C0 weighting schemes, that model gave the highest validation silhouette and cross-seed agreement (Table~\ref{tab:cluster-weights}). The reported J0--J3 comparison uses the initial-weight C0 reference (Table~\ref{tab:cluster-ranking}).
+
+The demo runner fits both R4 branches on January--October $2015$ input snapshots and validates on November--December $2015$ inputs, whose latest outcomes are observed in January $2016$. It selects the neural checkpoint and LightGBM blend weight by pooled validation MAP@$7$ and forecasts from February inputs and their observed history. The April--May $2016$ recommendation metrics in Table~\ref{tab:rec-results} describe the separate module benchmark in Figure~\ref{fig:splits}.
+
+\subsection{Serving Package and User Workflow}
+
+The offline pipeline joins module outputs by \texttt{customer\_id} and \texttt{as\_of\_month}. It exports customer summaries, recommendation lists, observed customer histories, and cluster profiles and transitions as Parquet tables. A manifest records model versions, forecast months, the selected neural checkpoint epoch, and the blend weight. Future outcome labels remain in the offline evaluation artifacts. FastAPI queries the serving package through DuckDB. Once exported, the same package can serve the web interface from a CPU-only machine.
+
+An analyst can filter the February customer list by identifier, activity status, priority, or segment. A customer profile shows the inactivity score when available, the product ranking, the cluster assignment, and the observed monthly history. The segment view shows February membership counts, feature summaries from the fit snapshot, and observed transitions through February. A CSV with a \texttt{customer\_id} column serves as a lookup list. The import preview reports matched and unknown IDs, duplicate IDs, and invalid rows. The user can export selected customers or the full filtered list as customer summaries and ranked recommendations.
+
+The website assigns its priority flag to the highest-scored $\lceil 0.1n\rceil$ customers among the $n$ active customers with a score, before applying any filters. It resolves score ties by customer identifier. The offline recall at the top-$10\%$ budget in Table~\ref{tab:inactive-results} uses the labeled cohort. Browser tests with synthetic data verified filtering, profile and segment views, CSV import, and export.

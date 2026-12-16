@@ -17,6 +17,8 @@ For recommendation, let $A_i$ be the observed additions, $\pi_{ir}$ the product 
 \]
 MAP@$7$ averages this value over rows with all $24$ product states known at both endpoints, assigning zero to rows with no additions. Recall@$3$ averages the fraction of observed additions found in the first $3$ ranks over complete rows with at least one acquisition. Per-product recall measures coverage of individual products. For segmentation, silhouette and Davies--Bouldin assess cluster separation in a common unweighted validation space. Adjusted Rand index compares assignments obtained from different seeds.
 
+In the result tables, arrows indicate the preferred direction. Bold and underlining mark the best and second-best distinct values for each metric within the same split. Ties share the same formatting.
+
 \subsection{Baseline and Benchmark Results}
 
 The inactivity test covers $388{,}860$ labeled customers with $11{,}165$ positive cases. Another $1{,}106$ scored customers lack a usable outcome. Table~\ref{tab:inactive-results} shows results on the labeled cohort. LightGBM improves test average precision from $0.09015$ to $0.13556$ and lowers Brier score from $0.02724$ to $0.02636$. At the test budget of $38{,}886$ customers, it captures $4{,}776$ positive cases, compared with $4{,}707$ for logistic regression.
@@ -26,12 +28,12 @@ The inactivity test covers $388{,}860$ labeled customers with $11{,}165$ positiv
   \centering
   \begin{tabular}{@{}llrrr@{}}
     \toprule
-    Split & Model & AP & Recall & Brier \\
+    \textbf{Split} & \textbf{Model} & \textbf{AP}~$\uparrow$ & \textbf{Recall}~$\uparrow$ & \textbf{Brier}~$\downarrow$ \\
     \midrule
-    Valid. & Logistic & $0.11164$ & $41.86\%$ & $0.03020$ \\
-    Valid. & LightGBM & $0.16497$ & $44.31\%$ & $0.02897$ \\
-    Test & Logistic & $0.09015$ & $42.16\%$ & $0.02724$ \\
-    Test & LightGBM & $0.13556$ & $42.78\%$ & $0.02636$ \\
+    \textbf{Valid.} & \textbf{Logistic} & \underline{$0.11164$} & \underline{$41.86\%$} & \underline{$0.03020$} \\
+    \textbf{Valid.} & \textbf{LightGBM} & \textbf{0.16497} & \textbf{44.31\%} & \textbf{0.02897} \\
+    \textbf{Test} & \textbf{Logistic} & \underline{$0.09015$} & \underline{$42.16\%$} & \underline{$0.02724$} \\
+    \textbf{Test} & \textbf{LightGBM} & \textbf{0.13556} & \textbf{42.78\%} & \textbf{0.02636} \\
     \bottomrule
   \end{tabular}
   \caption{Inactivity results. Recall uses a top-$10\%$ budget.}
@@ -45,23 +47,25 @@ Table~\ref{tab:rec-results} reports the recommendation benchmark. All four neura
 \begin{table*}[t]
   \small
   \centering
-  \setlength{\tabcolsep}{5pt}
+  \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
-    & & & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    & & & \multicolumn{2}{c}{\textbf{Validation}} & \multicolumn{2}{c}{\textbf{Test}} \\
     \cmidrule(lr){4-5}\cmidrule(l){6-7}
-    Model & Best epoch & $\alpha$ & MAP@$7$ & Recall@$3$ & MAP@$7$ & Recall@$3$ \\
+    \textbf{Model} & \textbf{Best epoch} & $\boldsymbol{\alpha}$
+      & \textbf{MAP@7}~$\uparrow$ & \textbf{Recall@3}~$\uparrow$
+      & \textbf{MAP@7}~$\uparrow$ & \textbf{Recall@3}~$\uparrow$ \\
     \midrule
-    Popularity & \textemdash & \textemdash & $0.021284$ & $77.75\%$ & $0.019116$ & $77.00\%$ \\
-    LightGBM & \textemdash & \textemdash & $0.028390$ & $90.18\%$ & $0.026212$ & $90.89\%$ \\
-    NN Presence $(512,512)$ & $3$ & \textemdash & $0.028551$ & $91.20\%$ & $0.026241$ & $91.71\%$ \\
-    NN Addition $(512,512)$ & $6$ & \textemdash & $0.028634$ & $90.33\%$ & $0.026333$ & $90.24\%$ \\
-    NN Presence $(256,128)$ & $6$ & \textemdash & $0.028352$ & $89.58\%$ & $0.026107$ & $90.43\%$ \\
-    NN Addition $(256,128)$ & $6$ & \textemdash & $0.028729$ & $90.73\%$ & $0.026477$ & $91.00\%$ \\
-    LightGBM + NN Presence $(512,512)$ & \textemdash & $0.4$ & $0.028815$ & $91.72\%$ & $0.026497$ & $92.40\%$ \\
-    LightGBM + NN Addition $(512,512)$ & \textemdash & $0.2$ & $0.028809$ & $90.87\%$ & $0.026572$ & $91.62\%$ \\
-    LightGBM + NN Presence $(256,128)$ & \textemdash & $0.3$ & $0.028735$ & $90.88\%$ & $0.026419$ & $91.71\%$ \\
-    LightGBM + NN Addition $(256,128)$ & \textemdash & $0.1$ & $0.028828$ & $91.14\%$ & $0.026590$ & $91.90\%$ \\
+    \textbf{Popularity} & \textemdash & \textemdash & $0.021284$ & $77.75\%$ & $0.019116$ & $77.00\%$ \\
+    \textbf{LightGBM} & \textemdash & \textemdash & $0.028390$ & $90.18\%$ & $0.026212$ & $90.89\%$ \\
+    \textbf{NN Presence} $(512,512)$ & $3$ & \textemdash & $0.028551$ & \underline{$91.20\%$} & $0.026241$ & $91.71\%$ \\
+    \textbf{NN Addition} $(512,512)$ & $6$ & \textemdash & $0.028634$ & $90.33\%$ & $0.026333$ & $90.24\%$ \\
+    \textbf{NN Presence} $(256,128)$ & $6$ & \textemdash & $0.028352$ & $89.58\%$ & $0.026107$ & $90.43\%$ \\
+    \textbf{NN Addition} $(256,128)$ & $6$ & \textemdash & $0.028729$ & $90.73\%$ & $0.026477$ & $91.00\%$ \\
+    \textbf{LightGBM + NN Presence} $(512,512)$ & \textemdash & $0.4$ & \underline{$0.028815$} & \textbf{91.72\%} & $0.026497$ & \textbf{92.40\%} \\
+    \textbf{LightGBM + NN Addition} $(512,512)$ & \textemdash & $0.2$ & $0.028809$ & $90.87\%$ & \underline{$0.026572$} & $91.62\%$ \\
+    \textbf{LightGBM + NN Presence} $(256,128)$ & \textemdash & $0.3$ & $0.028735$ & $90.88\%$ & $0.026419$ & $91.71\%$ \\
+    \textbf{LightGBM + NN Addition} $(256,128)$ & \textemdash & $0.1$ & \textbf{0.028828} & $91.14\%$ & \textbf{0.026590} & \underline{$91.90\%$} \\
     \bottomrule
   \end{tabular}
   \caption{Recommendation results on the module split. Best epoch applies to standalone neural models. For blends, $\alpha$ is the weight assigned to LightGBM and is selected on validation MAP@$7$.}
@@ -71,18 +75,18 @@ Table~\ref{tab:rec-results} reports the recommendation benchmark. All four neura
 All four blends improve both test metrics over standalone LightGBM. The validation-selected blend of LightGBM and $(256,128)$ Addition uses $\alpha=0.1$ and achieves the highest validation MAP@$7$ ($0.028828$). It also leads on test MAP@$7$ at $0.026590$, a gain of $0.000378$ over standalone LightGBM, and reaches $91.90\%$ test Recall@$3$, a gain of $1.01$ percentage points. LightGBM with $(512,512)$ Presence achieved the highest test Recall@$3$ at $92.40\%$.
 
 \paragraph{Segmentation results.}
-We fit the candidate segmentations on the October $2015$ snapshot and select the configuration with the highest mean silhouette across November and December. Table~\ref{tab:seg-results} compares the validation means for C0 with the initial feature weights against its February $2016$ scores. The lower test silhouette and higher Davies--Bouldin index indicate weaker separation on the test snapshot. Section~\ref{sec:ablation} compares feature weights, learned representations, and downstream ranking.
+We fit the candidate segmentations on the October $2015$ snapshot and select the configuration with the highest mean silhouette across November and December. Table~\ref{tab:seg-results} compares the validation means for C0 with the initial feature weights against its February $2016$ scores. The lower test silhouette and higher Davies--Bouldin index indicate weaker separation on the test snapshot. The initial weights provide the C0 reference for the learned-representation and cluster-assisted ranking comparisons in Section~\ref{sec:ablation}. The website uses the behavior-weighted C0 configuration described in Section~\ref{sec:demo}.
 
 \begin{table}[t]
   \small
   \centering
   \begin{tabular}{@{}lrr@{}}
     \toprule
-    Measure & Valid. & Test \\
+    \textbf{Measure} & \textbf{Valid.} & \textbf{Test} \\
     \midrule
-    Silhouette & $0.135387$ & $0.123748$ \\
-    Davies--Bouldin & $2.758417$ & $2.872892$ \\
-    Cross-seed adjusted Rand & $0.552506$ & \textemdash \\
+    \textbf{Silhouette}~$\uparrow$ & $0.135387$ & $0.123748$ \\
+    \textbf{Davies--Bouldin}~$\downarrow$ & $2.758417$ & $2.872892$ \\
+    \textbf{Cross-seed adjusted Rand}~$\uparrow$ & $0.552506$ & \textemdash \\
     \bottomrule
   \end{tabular}
   \caption{C0 with initial weights on November--December $2015$ validation and the February $2016$ test snapshot. Adjusted Rand index is averaged over validation snapshots and seed pairs at the selected cluster count.}

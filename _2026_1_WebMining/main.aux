@@ -8,13 +8,11 @@
 \citation{vandenpoel2004attrition,sarwar2001item}
 \citation{hyndman2021forecasting}
 \citation{hyndman2021forecasting}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
 \citation{hosmer2013logistic}
 \citation{friedman2001gradient}
 \citation{ke2017lightgbm}
 \citation{davis2006relationship,brier1950verification}
-\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2}Literature Review}{1}{section.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Monthly Panel Data}{1}{subsection.2.1}\protected@file@percent }
 \citation{rumelhart1986learning}
 \citation{srivastava2014dropout,loshchilov2019decoupled}
 \citation{lloyd1982least}
@@ -22,14 +20,16 @@
 \citation{rousseeuw1987silhouettes,davies1979cluster,hubert1985comparing}
 \citation{xie2016unsupervised,wang2019attributed}
 \citation{santander2016}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Literature Review}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Monthly Panel Data}{2}{subsection.2.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Logistic Regression, Neural Networks, and Boosting}{2}{subsection.2.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.3}K-Means and Segment Relations}{2}{subsection.2.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Dataset}{2}{section.3}\protected@file@percent }
-\newlabel{sec:dataset}{{3}{2}{Dataset}{section.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Exploratory Data Analysis}{2}{subsection.3.1}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Coverage of the labeled Santander file.}}{2}{table.caption.1}\protected@file@percent }
 \providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
 \newlabel{tab:dataset-size}{{1}{2}{Coverage of the labeled Santander file}{table.caption.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Dataset}{2}{section.3}\protected@file@percent }
+\newlabel{sec:dataset}{{3}{2}{Dataset}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Exploratory Data Analysis}{2}{subsection.3.1}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Customer-month coverage and the share of rows with missing household income in the labeled file.}}{3}{figure.caption.2}\protected@file@percent }
 \newlabel{fig:eda-monthly}{{1}{3}{Customer-month coverage and the share of rows with missing household income in the labeled file}{figure.caption.2}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Observed $0\to 1$ ownership changes for the six most acquired products and the remaining $18$ combined. Both monthly ownership states must be known.}}{3}{figure.caption.3}\protected@file@percent }
@@ -42,33 +42,50 @@
 \newlabel{fig:splits}{{4}{4}{Chronological module splits. Each supervised cell gives the input months followed by the corresponding outcome months}{figure.caption.5}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {4}Method}{4}{section.4}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Overall Architecture}{4}{subsection.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Inactivity After Three Months}{4}{subsection.4.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Shared inputs and outputs of the three modules. Each customer history ends at the month being scored.}}{5}{figure.caption.6}\protected@file@percent }
-\newlabel{fig:pipeline}{{5}{5}{Shared inputs and outputs of the three modules. Each customer history ends at the month being scored}{figure.caption.6}{}}
+\citation{xie2016unsupervised,wang2019attributed}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Inactivity After Three Months}{5}{subsection.4.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Next-Month Product Recommendation}{5}{subsection.4.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Customer Segmentation}{5}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Learned representations.}{5}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Cluster-Assisted Recommendation}{5}{subsection.4.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Shared inputs and outputs of the three modules. Each customer history ends at the month being scored.}}{6}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:pipeline}{{5}{6}{Shared inputs and outputs of the three modules. Each customer history ends at the month being scored}{figure.caption.6}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {5}Experiments}{6}{section.5}\protected@file@percent }
 \newlabel{sec:experiments}{{5}{6}{Experiments}{section.5}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Experimental Setup}{6}{subsection.5.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Evaluation Metrics}{6}{subsection.5.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Inactivity results. Recall uses a top-$10\%$ budget.}}{6}{table.caption.7}\protected@file@percent }
-\newlabel{tab:inactive-results}{{2}{6}{Inactivity results. Recall uses a top-$10\%$ budget}{table.caption.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Baseline and Benchmark Results}{6}{subsection.5.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Segmentation results.}{6}{section*.9}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Recommendation results on the module split. Best epoch applies to standalone neural models. Dashes in metric columns indicate unavailable values.}}{7}{table.caption.8}\protected@file@percent }
-\newlabel{tab:rec-results}{{3}{7}{Recommendation results on the module split. Best epoch applies to standalone neural models. Dashes in metric columns indicate unavailable values}{table.caption.8}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Pending segmentation results. Cross-seed agreement is evaluated during validation.}}{7}{table.caption.10}\protected@file@percent }
-\newlabel{tab:seg-results}{{4}{7}{Pending segmentation results. Cross-seed agreement is evaluated during validation}{table.caption.10}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Component comparisons and result status.}}{7}{table.caption.11}\protected@file@percent }
-\newlabel{tab:ablation}{{5}{7}{Component comparisons and result status}{table.caption.11}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Inactivity results. Recall uses a top-$10\%$ budget.}}{7}{table.caption.8}\protected@file@percent }
+\newlabel{tab:inactive-results}{{2}{7}{Inactivity results. Recall uses a top-$10\%$ budget}{table.caption.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Baseline and Benchmark Results}{7}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Segmentation results.}{7}{section*.10}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {6}Ablation Study}{7}{section.6}\protected@file@percent }
 \newlabel{sec:ablation}{{6}{7}{Ablation Study}{section.6}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {7}Limitations}{7}{section.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8}Conclusion and Future Work}{7}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Neural Features and Score Blending}{7}{subsection.6.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Recommendation results on the module split. Best epoch applies to standalone neural models. For blends, $\alpha $ is the weight assigned to LightGBM and is selected on validation MAP@$7$.}}{8}{table.caption.9}\protected@file@percent }
+\newlabel{tab:rec-results}{{3}{8}{Recommendation results on the module split. Best epoch applies to standalone neural models. For blends, $\alpha $ is the weight assigned to LightGBM and is selected on validation MAP@$7$}{table.caption.9}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces C0 with initial weights on November--December $2015$ validation and the February $2016$ test snapshot. Adjusted Rand index is averaged over validation snapshots and seed pairs at the selected cluster count.}}{8}{table.caption.11}\protected@file@percent }
+\newlabel{tab:seg-results}{{4}{8}{C0 with initial weights on November--December $2015$ validation and the February $2016$ test snapshot. Adjusted Rand index is averaged over validation snapshots and seed pairs at the selected cluster count}{table.caption.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Segmentation Weights and Representations}{8}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Cluster-Assisted Recommendation}{8}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}February 2016 Web Demo}{8}{section.7}\protected@file@percent }
+\newlabel{sec:demo}{{7}{8}{February 2016 Web Demo}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Model Selection and Forecast Origin}{8}{subsection.7.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Neural input ablations evaluated on the ensemble output. All variants retain $15$ categorical fields and the same LightGBM component.}}{9}{table.caption.12}\protected@file@percent }
+\newlabel{tab:ablation}{{5}{9}{Neural input ablations evaluated on the ensemble output. All variants retain $15$ categorical fields and the same LightGBM component}{table.caption.12}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces C0 block-weight ablation. Validation silhouette and Davies--Bouldin (DB) are means across the two snapshots for the selected seed. Adjusted Rand index (ARI) is averaged over seed pairs at the selected $k$.}}{9}{table.caption.13}\protected@file@percent }
+\newlabel{tab:cluster-weights}{{6}{9}{C0 block-weight ablation. Validation silhouette and Davies--Bouldin (DB) are means across the two snapshots for the selected seed. Adjusted Rand index (ARI) is averaged over seed pairs at the selected $k$}{table.caption.13}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Serving Package and User Workflow}{9}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Limitations}{9}{section.8}\protected@file@percent }
 \bibdata{cite}
-\@writefile{toc}{\contentsline {section}{\numberline {A}Model Configurations}{8}{appendix.A}\protected@file@percent }
-\newlabel{app:config}{{A}{8}{Model Configurations}{appendix.A}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {A.1}Inactivity and Product Baselines}{8}{subsection.A.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {A.2}Neural Recommendation and Blending}{8}{subsection.A.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {A.3}Segmentation}{8}{subsection.A.3}\protected@file@percent }
-\gdef \@abspage@last{8}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Representation comparison at the initial block weights. The main silhouette and DB columns use the same unweighted feature space. Embedding silhouette uses each model's own learned representation.}}{10}{table.caption.14}\protected@file@percent }
+\newlabel{tab:cluster-deep}{{7}{10}{Representation comparison at the initial block weights. The main silhouette and DB columns use the same unweighted feature space. Embedding silhouette uses each model's own learned representation}{table.caption.14}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Cluster-assisted ranking on the recommendation module split. All J variants use the same frozen R4 ensemble and validation-selected $\beta =20$ and $\lambda =0.05$.}}{10}{table.caption.15}\protected@file@percent }
+\newlabel{tab:cluster-ranking}{{8}{10}{Cluster-assisted ranking on the recommendation module split. All J variants use the same frozen R4 ensemble and validation-selected $\beta =20$ and $\lambda =0.05$}{table.caption.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}Conclusion and Future Work}{10}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}Model Configurations}{10}{appendix.A}\protected@file@percent }
+\newlabel{app:config}{{A}{10}{Model Configurations}{appendix.A}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.1}Inactivity and Product Baselines}{11}{subsection.A.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.2}Neural Recommendation and Blending}{11}{subsection.A.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.3}Segmentation}{11}{subsection.A.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.4}Cluster-Assisted Ranking}{11}{subsection.A.4}\protected@file@percent }
+\gdef \@abspage@last{11}
