@@ -71,7 +71,7 @@ Table~\ref{tab:rec-results} reports the recommendation benchmark. All four neura
 All four blends improve both test metrics over standalone LightGBM. The validation-selected blend of LightGBM and $(256,128)$ Addition uses $\alpha=0.1$ and achieves the highest validation MAP@$7$ ($0.028828$). It also leads on test MAP@$7$ at $0.026590$, a gain of $0.000378$ over standalone LightGBM, and reaches $91.90\%$ test Recall@$3$, a gain of $1.01$ percentage points. LightGBM with $(512,512)$ Presence achieved the highest test Recall@$3$ at $92.40\%$.
 
 \paragraph{Segmentation results.}
-We fit the candidate segmentations on the October $2015$ snapshot and select the configuration with the highest mean silhouette across November and December. Table~\ref{tab:seg-results} compares the validation means with the February $2016$ scores from the frozen model. The lower test silhouette and higher Davies--Bouldin index indicate weaker separation on the test snapshot. The mean cross-seed adjusted Rand index of $0.552506$ at the selected cluster count shows that assignments vary across initializations.
+We fit the candidate segmentations on the October $2015$ snapshot and select the configuration with the highest mean silhouette across November and December. Table~\ref{tab:seg-results} compares the validation means for C0 with the initial feature weights against its February $2016$ scores. The lower test silhouette and higher Davies--Bouldin index indicate weaker separation on the test snapshot. Section~\ref{sec:ablation} compares feature weights, learned representations, and downstream ranking.
 
 \begin{table}[t]
   \small
@@ -85,6 +85,6 @@ We fit the candidate segmentations on the October $2015$ snapshot and select the
     Cross-seed adjusted Rand & $0.552506$ & \textemdash \\
     \bottomrule
   \end{tabular}
-  \caption{Segmentation results for November--December $2015$ validation and the February $2016$ test snapshot. Adjusted Rand index is averaged over validation snapshots and seed pairs at the selected cluster count.}
+  \caption{C0 with initial weights on November--December $2015$ validation and the February $2016$ test snapshot. Adjusted Rand index is averaged over validation snapshots and seed pairs at the selected cluster count.}
   \label{tab:seg-results}
 \end{table}

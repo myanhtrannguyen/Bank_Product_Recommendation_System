@@ -4,3 +4,10 @@
 !/data/**/.gitkeep
 
 __pycache__/
+
+/src/ui/node_modules/
+/src/ui/.output/
+/src/ui/.tanstack/
+/src/ui/.wrangler/
+/src/ui/dist/
+/src/ui/.env.local

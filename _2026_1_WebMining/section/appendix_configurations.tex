@@ -3,6 +3,8 @@
 
 The archived supervised baseline uses the module split in Figure~\ref{fig:splits} and seed $42$. The baseline run manifest records the feature order and evaluation rules. Table~\ref{tab:inactive-results} uses \texttt{metrics\_overall.csv}. Table~\ref{tab:rec-results} uses \texttt{benchmark\_comparison.csv} and the per-model checkpoint selections recorded by the recommendation benchmark.
 
+Table~\ref{tab:ablation} uses the ensemble \texttt{feature\_ablation\_comparison.csv}. Table~\ref{tab:cluster-weights} aggregates the three C0 output directories, and Table~\ref{tab:cluster-deep} uses \texttt{segmentation\_comparison.csv} with the initial C0 reference. Table~\ref{tab:cluster-ranking} uses \texttt{cluster\_assisted\_comparison.csv}. The selected parameters and controlled smoothing comparison come from the cluster-assisted \texttt{selection.json} and \texttt{graph\_effect\_at\_fixed\_weights.csv}.
+
 \subsection{Inactivity and Product Baselines}
 
 Logistic regression uses $L_2$ regularization, the SAGA solver, tolerance $10^{-3}$, and at most $100$ iterations. Numeric features are scaled without centering to preserve sparsity. Categorical features are one-hot encoded. The validation grid for inverse regularization strength is $C\in\{0.1,1.0\}$. Both archived trials reached the iteration cap without a convergence flag, and $C=0.1$ had the higher validation average precision.
@@ -22,3 +24,9 @@ The blend grid uses $\alpha\in\{0,0.1,\ldots,1\}$. The validation MAP@$7$ determ
 Mini-batch K-means evaluates $k\in\{3,4,5,6\}$ with seeds in $\{42,2026,3407\}$, $3$ initializations, and a batch size of $4{,}096$. The evaluation samples up to $10{,}000$ rows per snapshot using seed $42$. The default ownership, history, and profile block weights are $(0.50,0.30,0.20)$. The configured weight comparisons use normalized equal weights and $(0.35,0.50,0.15)$.
 
 Within each weighting scheme, we select $k$ and seed by mean validation silhouette on the common unweighted feature space. The Davies--Bouldin score and adjusted Rand agreement are reported as additional diagnostics. The feature transformations and centroids remain fixed for test assignment and successive-month transition analysis.
+
+C1 uses a $128$-unit hidden layer and a $32$-dimensional latent space. The autoencoder trains for $30$ epochs with AdamW, learning rate $10^{-3}$, and batches of $4{,}096$. The C1 K-means search uses the same $k$ grid and seeds as C0. C3 and C4 use a target of $256$ representative nodes, $8$ nearest neighbors before symmetrization, and $4$ final clusters. The first graph layer uses $4$ heads of width $16$, and the second outputs $32$ dimensions. Graph training uses Adam at $10^{-3}$ for $100$ epochs with $20$ pretraining epochs. Edge reconstruction and the clustering loss each have weight $0.1$, and the clustering target is refreshed every $5$ epochs after pretraining.
+
+\subsection{Cluster-Assisted Ranking}
+
+The grid uses $\beta\in\{20,100,500\}$, $\rho\in\{0,0.1,0.3\}$ for J1 and J3, and $\lambda\in\{0,0.05,0.15\}$. Ties on validation MAP@$7$ favor a smaller $\lambda$ and then a smaller $\rho$. The underlying R4 scores retain LightGBM weight $\alpha=0.1$ throughout.

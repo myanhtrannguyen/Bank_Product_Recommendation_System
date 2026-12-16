@@ -4,7 +4,7 @@ We use a shared monthly feature pipeline for two supervised forecasts and a desc
 
 \subsection{Overall Architecture}
 
-Figure~\ref{fig:pipeline} shows the three modules. The inactivity model scores active customers for the three-month horizon. The recommendation model ranks eligible products for the next month. The segmentation model assigns customers to frozen centroids, then summarizes segment attributes and relations. Customer and month keys allow the three outputs to be joined at a common decision date. The reported supervised benchmarks evaluate the forecasts separately.
+Figure~\ref{fig:pipeline} shows the three modules. The inactivity model scores active customers for the three-month horizon. The recommendation model ranks eligible products for the next month. The segmentation model assigns customers to clusters, then summarizes segment attributes and relations. Customer and month keys align the module outputs. The cluster-assisted experiment uses the assignments to estimate product acquisition rates for the recommendation model.
 
 \begin{figure*}[t]
   \centering
@@ -38,7 +38,7 @@ Each neural checkpoint and each $\alpha$ are selected on pooled validation MAP@$
 
 \subsection{Customer Segmentation}
 
-Mini-batch K-means assigns each customer representation $u_i$ to a centroid $\mu_k$ by minimizing $\sum_i\lVert u_i-\mu_{c_i}\rVert_2^2$. The features comprise ownership, ownership history, and profile blocks. Numeric transformations are fitted on the October $2015$ snapshot. An input block $b$ of size $d_b$ with normalized weight $w_b$ is rescaled by $\sqrt{w_b/d_b}$ so its weighted distance accounts for block size. Centroid distances, assignment counts, and feature summaries describe each segment.
+Mini-batch K-means (C0) assigns each customer representation $u_i$ to a centroid $\mu_k$ by minimizing $\sum_i\lVert u_i-\mu_{c_i}\rVert_2^2$. The features comprise ownership, ownership history, and profile blocks. Numeric transformations are fitted on the October $2015$ snapshot. An input block $b$ of size $d_b$ with normalized weight $w_b$ is rescaled by $\sqrt{w_b/d_b}$ so its weighted distance accounts for block size. Centroid distances, assignment counts, and feature summaries describe each segment.
 
 Centroid affinity is defined for distinct segments as
 \[
@@ -47,3 +47,22 @@ Centroid affinity is defined for distinct segments as
   \right),
 \]
 where $\sigma_a$ is the median nonzero centroid distance and the diagonal is set to zero. Empirical transitions are computed separately by counting matched customers assigned with the same frozen model in successive months. Row-normalized counts describe movements conditional on the starting segment, including customers who stay in that segment. The affinity graph describes similarity in feature space, and the transition matrix describes observed assignment changes.
+
+\paragraph{Learned representations.}
+C1 fits an autoencoder on the same October snapshot before clustering its latent vectors with mini-batch K-means. The loss uses binary cross-entropy for observed ownership and activity and squared error for observed numeric entries. It averages the reconstruction errors across feature blocks.
+
+C3 and C4 construct the same Gaussian-weighted nearest-neighbor graph over representative groups in the autoencoder space for each seed. C3 uses fixed normalized edges, and C4 learns attention with the initial edge weights as a prior. Both use feature and edge reconstruction, followed by joint training with a clustering loss on Student-$t$ soft assignments \citep{xie2016unsupervised,wang2019attributed}. A customer inherits the membership vector of the nearest representative group. Representative affinities are aggregated over the soft memberships to obtain a segment-level graph.
+
+\subsection{Cluster-Assisted Recommendation}
+
+We freeze the validation-selected LightGBM and Addition blend (R4) and add a cluster-level rate. Let $N_{kj}$ count eligible pairs with known outcomes for product $j$ in cluster $k$, and let $A_{kj}$ count acquisitions among them. Both counts are weighted by cluster membership. The estimate shrinks each cluster rate toward the pooled training rate $r_j$.
+\[
+  r_{kj}=\frac{A_{kj}+\beta r_j}{N_{kj}+\beta}.
+\]
+For row-normalized segment affinity $G$, smoothing gives
+\[
+  \widetilde r_{kj}=(1-\rho)r_{kj}+\rho\sum_\ell G_{k\ell}r_{\ell j}.
+\]
+For customer $i$ with memberships $q_{ik}$, the final score is $(1-\lambda)s^{\mathrm{R4}}_{ij}+\lambda\sum_k q_{ik}\widetilde r_{kj}$. The usual candidate mask applies to the blended scores.
+
+J0 and J1 use hard C0 assignments. J1 allows smoothing on the fixed centroid graph (C2). J2 and J3 use soft C4 assignments, and J3 allows smoothing on the learned graph. The rate counts use train inputs from October--December $2015$ and outcomes available by January $2016$. We select $\beta$, $\rho$, and $\lambda$ on recommendation validation MAP@$7$ and freeze them for test. The grid includes zero smoothing and an option to retain the original R4 ranking.

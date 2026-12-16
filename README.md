@@ -282,6 +282,80 @@ The ranking stage holds the selected R4 model and its blend weight fixed. It est
 - `experiments/segmentation/deep/` contains the C1, C3, and C4 artifacts, validation metrics by seed, seed agreement, and `segmentation_comparison.csv`.
 - `experiments/recommendation/cluster-assisted/` contains train pair counts, rate estimates, the validation grid, and `cluster_assisted_comparison.csv`. The `graph_effect_at_fixed_weights.csv` report compares each selected graph blend with its unsmoothed counterpart at the same shrinkage and blend weight.
 
+## February 2016 website demo
+
+The website uses the February 2016 snapshot. The LightGBM inactivity model scores active customers for May 2016. R4 recommends up to seven eligible products for March 2016. C0 uses the frozen MiniBatch K-means `behavior` configuration. The priority flag selects the top 10% of the full scored cohort before any website filters.
+
+### Train R4 and build the serving package
+
+Keep the existing `preprocessed/` and `training/` directories on the server. Copy the archived inactivity files under `baselines/module/` and the C0 files under `experiments/segmentation/behavior/` to the corresponding paths on the server. The runner checks for the required files before starting a full run.
+
+```bash
+PYTHON_BIN="$HOME/.venvs/santander-gpu/bin/python"
+"$PYTHON_BIN" -m pip install -r requirements-demo.txt
+PYTHON_BIN="$PYTHON_BIN" MODEL_DEVICE=cuda bash scripts/run_demo_feb.sh all
+```
+
+R4 fits the product LightGBM models on CPU and the Addition `(256,128)` network on CUDA. Both use January–October 2015 as input training months and November–December 2015 as input validation months. The NN keeps the checkpoint with the highest pooled validation MAP@7 and stops after three epochs without improvement. R4 selects the LightGBM weight `alpha` on the same validation months. February scoring uses only the February inputs and their history. The NN preparation for this runner stops reading outcome snapshots in January 2016.
+
+Use `bash scripts/run_demo_feb.sh train` for recommendation training only, or `bash scripts/run_demo_feb.sh bundle` if the February rankings already exist. Pass the same `PYTHON_BIN` when using the server environment. A repeated `train` reuses completed stages and resumes the NN checkpoint. Use `SCRATCH_DIR` for temporary LightGBM matrices if the training disk needs more space. Set `DATASET_DIR`, `BASELINE_DIR`, or `C0_DIR` when artifacts are stored elsewhere. To rebuild a published serving package, set `DEMO_BUNDLE_DIR` to a new directory.
+
+If the archived inactivity or segmentation outputs are unavailable, recreate only the missing artifact in a fresh directory. These commands use the default dataset paths.
+
+```bash
+DATA=data/SantanderProductRecommendation
+export BASELINE_DIR="$DATA/baselines/demo-churn"
+"$PYTHON_BIN" -m src.baselines.run --models lightgbm_churn --output-dir "$BASELINE_DIR"
+
+export C0_DIR="$DATA/experiments/segmentation/demo-behavior"
+"$PYTHON_BIN" -m src.segmentation.kmeans train --weight-scheme behavior --output-dir "$C0_DIR"
+```
+
+Training writes `experiments/recommendation/demo-feb/rankings/` under the dataset directory, along with checkpoints and validation metrics. The serving package at `data/SantanderProductRecommendation/demo/2016-02/` contains:
+
+| File | Contents |
+| --- | --- |
+| `customers.parquet` | February summary with age and tenure, activity, risk and priority, and cluster assignment |
+| `recommendations.parquet` | Up to seven ranked products for each customer, with target month and score |
+| `history.parquet` | Observed customer months from September 2015 through February 2016 |
+| `cluster_profiles.parquet` | Feature summaries from the C0 fit snapshot |
+| `cluster_transitions.parquet` | Observed consecutive-month transitions through February 2016 |
+| `manifest.json` | Snapshot, target months, model versions, selected NN epoch and R4 blend weight |
+
+Join customer tables on `customer_id` and `as_of_month`. For customers outside the active cohort, the risk fields are null. The package contains serving fields only. Future outcomes stay in the offline evaluation artifacts.
+
+### Run the API and connect the UI
+
+The API host needs the serving package and `requirements-demo.txt`. The model weights, CUDA environment and raw Santander CSV stay on the training host.
+
+```bash
+python -m pip install -r requirements-demo.txt
+DEMO_BUNDLE_DIR=data/SantanderProductRecommendation/demo/2016-02 \
+  python -m uvicorn src.demo.api:app --host 127.0.0.1 --port 8000
+```
+
+Open [Swagger UI](http://127.0.0.1:8000/docs). The UI can call the following endpoints under `/api/v1`.
+
+| Action | Endpoint | Inputs and output |
+| --- | --- | --- |
+| Read demo metadata | `GET /manifest` | Versions, target months and package row counts |
+| Browse or filter | `GET /customers` | `search` by ID prefix, `activity`, `priority`, `cluster_id`, `sort`, `page`, `page_size` |
+| Filter an imported list | `POST /customers/query` | Same filters plus `customer_ids` in the JSON body |
+| Open a customer profile | `GET /customers/{customer_id}` | Customer summary, ranked recommendations and observed history |
+| Explore segments | `GET /segments`, `GET /segments/{cluster_id}` | February counts, fit profile and observed transitions |
+| Preview an imported CSV | `GET /import/template`, `POST /import/preview` | Send a multipart field `file` with a UTF-8 CSV and `customer_id` header. Returns matched IDs, unknown IDs, duplicates and invalid lines |
+| Export | `POST /export` | JSON with `scope` set to `selection` or `filtered`; `kind` can be `customers`, `recommendations`, or `both` for a ZIP |
+
+The connected Lovable UI lives in `src/ui`. From another terminal at the repository root, install its locked dependencies with Bun and start Vite.
+
+```bash
+cd src/ui
+bun install --frozen-lockfile
+VITE_DEMO_API_URL=http://127.0.0.1:8000/api/v1 bun run dev --port 5173
+```
+
+Open [the customer list](http://localhost:5173). Filter the list or upload a CSV, select **Use matching IDs**, open a customer, then follow **View segment** to see the fit profile and transitions. To download both tables, return to the customer list, tick individual rows, and choose **Export selected**. **Export filtered** uses the full filtered list across pages. Set `DEMO_CORS_ORIGINS` to a comma-separated list of allowed UI origins when serving the UI from another origin. The defaults allow the local Vite origins on port 5173.
+
 ## Reports and checks
 
 | Stage | Main output |

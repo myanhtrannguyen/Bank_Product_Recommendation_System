@@ -1,6 +1,7 @@
 """Prepare as-of NN features and keyed presence/addition outcomes from clean Santander snapshots."""
 
 import argparse
+from contextlib import nullcontext
 from pathlib import Path
 from shutil import rmtree
 
@@ -72,7 +73,7 @@ def ownership_values(frame, products):
     return values
 
 
-def prepare(source, destination, config_path, run):
+def prepare(source, destination, config_path, run, *, include_test_outcomes=True):
     config = read_config(config_path)
     plans = months_for_run(config, run)
     selected = sorted({month for months in plans.values() for month in months})
@@ -83,7 +84,10 @@ def prepare(source, destination, config_path, run):
     clean = source / "clean"
     available = sorted(pd.Period(path.stem, freq="M") for path in clean.glob("*.parquet"))
     history_months = [month for month in available if month <= selected[-1]]
-    needed = set(selected) | {month + REC_HORIZON for month in selected}
+    outcome_months = set(selected)
+    if not include_test_outcomes:
+        outcome_months.difference_update(plans["test"])
+    needed = set(selected) | {month + REC_HORIZON for month in outcome_months}
     if not needed.issubset(available):
         raise ValueError(f"Missing clean input or outcome snapshots: {sorted(needed.difference(available))}")
 
@@ -115,18 +119,21 @@ def prepare(source, destination, config_path, run):
         feature_order = None
 
         for month in selected:
-            print(f"Writing features and outcome masks for {month}", flush=True)
+            include_outcomes = month in outcome_months
+            print(f"Writing features{' and outcome masks' if include_outcomes else ''} for {month}", flush=True)
             target = month + REC_HORIZON
             future = pd.read_parquet(clean / f"{target}.parquet", columns=[CUSTOMER, *products]).set_index(
                 CUSTOMER, verify_integrity=True,
+            ) if include_outcomes else None
+            outcome_writer = (
+                parquet_batches(output / "outcomes" / f"{month}.parquet") if include_outcomes else nullcontext()
             )
             with (
                 parquet_batches(output / "inputs" / f"{month}.parquet") as write_inputs,
-                parquet_batches(output / "outcomes" / f"{month}.parquet") as write_outcomes,
+                outcome_writer as write_outcomes,
             ):
                 for raw in history_batches(history, [month]):
                     current = ownership_values(raw, products)
-                    next_owned = ownership_values(future.reindex(raw[CUSTOMER]), products)
                     features, _, _ = processor.transform(raw)
                     keys = features[[CUSTOMER, MONTH]].rename(columns=PUBLIC_KEYS).assign(
                         **{TARGET_MONTH: str(target)},
@@ -151,13 +158,15 @@ def prepare(source, destination, config_path, run):
                         pd.DataFrame(model_columns, index=keys.index),
                         pd.DataFrame(current, index=keys.index, columns=[f"owned_now__{p}" for p in products]),
                     ], axis=1))
-                    write_outcomes(pd.concat([
-                        keys,
-                        pd.DataFrame(next_owned, index=keys.index, columns=[f"owned_next__{p}" for p in products]),
-                    ], axis=1))
-                    if month in plans["train"]:
-                        eligible += ((current == 0) & (next_owned >= 0)).sum(axis=0)
-                        positives += ((current == 0) & (next_owned == 1)).sum(axis=0)
+                    if write_outcomes is not None:
+                        next_owned = ownership_values(future.reindex(raw[CUSTOMER]), products)
+                        write_outcomes(pd.concat([
+                            keys,
+                            pd.DataFrame(next_owned, index=keys.index, columns=[f"owned_next__{p}" for p in products]),
+                        ], axis=1))
+                        if month in plans["train"]:
+                            eligible += ((current == 0) & (next_owned >= 0)).sum(axis=0)
+                            positives += ((current == 0) & (next_owned == 1)).sum(axis=0)
 
         global_rate = float(positives.sum() / eligible.sum()) if eligible.sum() else 0.0
         fallback = (positives + strength * global_rate) / (eligible + strength)
@@ -180,6 +189,7 @@ def prepare(source, destination, config_path, run):
             "months": {key: [str(month) for month in group] for key, group in plans.items()},
             "training_label_cutoff": str(plans["train"][-1] + REC_HORIZON),
             "selection_label_cutoff": str(plans["valid"][-1] + REC_HORIZON),
+            "includes_test_outcomes": include_test_outcomes,
             "feature_schema": feature_schema,
             "fallback_scores": fallback.tolist(),
             "unlearnable_in_train": (positives == 0).tolist(),

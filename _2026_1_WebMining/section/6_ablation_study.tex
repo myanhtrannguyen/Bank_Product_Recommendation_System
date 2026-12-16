@@ -1,24 +1,103 @@
 \section{Ablation Study}
 \label{sec:ablation}
 
-We compare Presence and Addition at each fixed network width using Table~\ref{tab:rec-results}. Addition leads on validation MAP@$7$ by about $0.00008$ for $(512,512)$ and by $0.00038$ for $(256,128)$. Addition also has higher test MAP@$7$ at both widths. Blending the $(256,128)$ Addition scores with LightGBM increases test MAP@$7$ from $0.026477$ to $0.026590$ and test Recall@$3$ from $91.00\%$ to $91.90\%$. Table~\ref{tab:ablation} records the status of the component comparisons.
+\subsection{Neural Features and Score Blending}
 
-\begin{table}[t]
+At each fixed network width, Addition achieves higher validation and test MAP@$7$ than Presence in Table~\ref{tab:rec-results}. Blending the $(256,128)$ Addition scores with LightGBM increases test MAP@$7$ from $0.026477$ to $0.026590$ and test Recall@$3$ from $91.00\%$ to $91.90\%$.
+
+For the feature ablations, we hold LightGBM and its ensemble weight $\alpha=0.1$ fixed. We remove a feature group only from the neural input, reuse the training-fitted transforms for retained fields, and refit Addition $(256,128)$ with the original seed and checkpoint rule. Every variant uses the same evaluation cohort and candidate mask. Table~\ref{tab:ablation} shows their ensemble scores.
+
+\begin{table*}[t]
   \small
   \centering
-  \begin{tabular}{@{}p{0.72\columnwidth}l@{}}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
-    Comparison & Result \\
+    & & & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    \cmidrule(lr){4-5}\cmidrule(l){6-7}
+    Neural input variant & Numeric & Epoch & MAP@$7$ & Recall@$3$ & MAP@$7$ & Recall@$3$ \\
     \midrule
-    Current fields versus current fields and history & Pending \\
-    Product history, activity history, and missingness flags removed one group at a time & Pending \\
-    Presence versus Addition at fixed network width & Reported \\
-    Pure model scores versus validation-selected blending & Reported \\
-    Ownership, history, and profile feature weights for segmentation & Pending \\
+    Full history (R4) & $379$ & $6$ & $0.028828$ & $91.14\%$ & $0.026590$ & $91.90\%$ \\
+    Current fields only & $60$ & $6$ & $0.027945$ & $90.88\%$ & $0.025752$ & $91.69\%$ \\
+    Without product history & $72$ & $6$ & $0.028266$ & $90.86\%$ & $0.026161$ & $91.80\%$ \\
+    Without activity history & $368$ & $4$ & $0.028753$ & $91.49\%$ & $0.026415$ & $92.02\%$ \\
+    Without missingness flags & $199$ & $6$ & $0.028848$ & $91.76\%$ & $0.026571$ & $92.46\%$ \\
     \bottomrule
   \end{tabular}
-  \caption{Component comparisons and result status.}
+  \caption{Neural input ablations evaluated on the ensemble output. All variants retain $15$ categorical fields and the same LightGBM component.}
   \label{tab:ablation}
-\end{table}
+\end{table*}
 
-The planned feature ablations use the same splits, evaluation cohort, and candidate rules, with preprocessing refitted on the applicable training partition. The segmentation weight comparison uses the same snapshots, seeds, and validation sample.
+Using current fields only reduces test MAP@$7$ by $0.000838$, the largest decrease among the variants. Removing product history reduces MAP@$7$ by $0.000429$, compared with $0.000175$ when activity history is removed. The variant without missingness flags has the highest test Recall@$3$ in this ablation at $92.46\%$, a gain of $0.56$ percentage points over R4. Its test MAP@$7$ is lower by $0.000019$, despite having the highest validation MAP@$7$ among these variants.
+
+\subsection{Segmentation Weights and Representations}
+
+The C0 weight comparison holds the snapshots, seeds, and validation samples fixed. The behavior-weighted configuration places more weight on product history. It has the highest validation and test silhouette, the lowest Davies--Bouldin index, and the highest cross-seed agreement among the three settings in Table~\ref{tab:cluster-weights}. Equal weights improve silhouette over the initial scheme while increasing the Davies--Bouldin index.
+
+\begin{table*}[t]
+  \small
+  \centering
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    & & & \multicolumn{3}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    \cmidrule(lr){4-6}\cmidrule(l){7-8}
+    C0 weight scheme & $k$ & Seed & Silhouette & DB & ARI & Silhouette & DB \\
+    \midrule
+    Initial & $3$ & $3407$ & $0.1354$ & $2.7584$ & $0.5525$ & $0.1237$ & $2.8729$ \\
+    Equal & $4$ & $2026$ & $0.1466$ & $3.6234$ & $0.5889$ & $0.1373$ & $3.9911$ \\
+    Behavior & $3$ & $42$ & $0.1824$ & $2.4476$ & $0.9687$ & $0.1738$ & $2.6095$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{C0 block-weight ablation. Validation silhouette and Davies--Bouldin (DB) are means across the two snapshots for the selected seed. Adjusted Rand index (ARI) is averaged over seed pairs at the selected $k$.}
+  \label{tab:cluster-weights}
+\end{table*}
+
+The deep representation comparison in Table~\ref{tab:cluster-deep} uses the initial weights. C1 yields the highest test silhouette in the common feature space at $0.3175$. Its test Davies--Bouldin index is $3.1748$, and its cross-seed ARI is $0.4325$, compared with $2.8729$ and $0.5525$ for C0. C1 assigns about $73\%$ of the fit snapshot to its largest cluster. C3 and C4 select the same seed. C4 improves test Davies--Bouldin and cross-seed ARI relative to C3, while their test silhouettes differ by less than $0.0002$. Across matched validation trials, C4 improves mean silhouette for two of the three seeds.
+
+\begin{table*}[t]
+  \small
+  \centering
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    & & & \multicolumn{2}{c}{Validation} & \multicolumn{3}{c}{Test} \\
+    \cmidrule(lr){4-5}\cmidrule(l){6-8}
+    Model & $k$ & Seed & Silhouette & ARI & Silhouette & DB & Embedding silhouette \\
+    \midrule
+    C0 K-means (initial) & $3$ & $3407$ & $0.1354$ & $0.5525$ & $0.1237$ & $2.8729$ & \textemdash \\
+    C1 Autoencoder + K-means & $3$ & $42$ & $0.3232$ & $0.4325$ & $0.3175$ & $3.1748$ & $0.3994$ \\
+    C3 Fixed graph encoder & $4$ & $3407$ & $0.1638$ & $0.4505$ & $0.1676$ & $2.7163$ & $0.4219$ \\
+    C4 Graph attention & $4$ & $3407$ & $0.1641$ & $0.4670$ & $0.1674$ & $2.6417$ & $0.4192$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Representation comparison at the initial block weights. The main silhouette and DB columns use the same unweighted feature space. Embedding silhouette uses each model's own learned representation.}
+  \label{tab:cluster-deep}
+\end{table*}
+
+\subsection{Cluster-Assisted Recommendation}
+
+The cluster-assisted comparison holds R4 fixed and uses C0 with the initial weights so that its input weighting matches C4. The two models contribute rates estimated from the same October--December $2015$ input months. All four J variants select $\beta=20$ and $\lambda=0.05$ on validation. J1 and J3 both select $\rho=0$, which makes their outputs identical to J0 and J2, respectively. The best positive-$\rho$ score on validation is lower than the best corresponding unsmoothed score for both segment models.
+
+\begin{table*}[t]
+  \small
+  \centering
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+    \cmidrule(lr){3-4}\cmidrule(l){5-6}
+    Variant & Selected $\rho$ & MAP@$7$ & Recall@$3$ & MAP@$7$ & Recall@$3$ \\
+    \midrule
+    R4 ensemble & \textemdash & $0.0288280$ & $91.14\%$ & $0.0265898$ & $91.90\%$ \\
+    J0 C0 rates & $0$ & $0.0288425$ & $90.99\%$ & $0.0265652$ & $91.64\%$ \\
+    J1 C0 rates, fixed graph (C2) & $0$ & $0.0288425$ & $90.99\%$ & $0.0265652$ & $91.64\%$ \\
+    J2 C4 rates & $0$ & $0.0288373$ & $90.96\%$ & $0.0265905$ & $91.60\%$ \\
+    J3 C4 rates, learned graph & $0$ & $0.0288373$ & $90.96\%$ & $0.0265905$ & $91.60\%$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Cluster-assisted ranking on the recommendation module split. All J variants use the same frozen R4 ensemble and validation-selected $\beta=20$ and $\lambda=0.05$.}
+  \label{tab:cluster-ranking}
+\end{table*}
+
+On the April--May $2016$ window in Table~\ref{tab:cluster-ranking}, J0 lowers test MAP@$7$ by $0.0000246$. J2 increases it by about $7.16\times 10^{-7}$, with test Recall@$3$ lower by $0.30$ percentage points. Both segment-rate variants reduce Recall@$3$ relative to R4. The selected graph variants have zero smoothing, yielding zero difference from the unsmoothed rates at the same weights.
