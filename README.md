@@ -1,379 +1,206 @@
-# Bank Product Recommendation System
+# Are You Still Banking With Us?
 
-**Will They Stay, and What Comes Next?**
+The Bank Product Recommendation System uses monthly Santander snapshots to help an analyst decide which customers to review for inactivity risk, what products to suggest, and how customer segments differ. The February 2016 website brings these outputs together in one customer profile.
 
-This project uses monthly Santander customer snapshots to estimate the risk of becoming inactive, rank products a customer could add, and explore customer segments. All three tasks use data available at the forecast month. Evaluation follows calendar time and uses the same customer cohort for models compared on a given task.
-
-| Task | Population and outcome | Implemented models |
+| Demo module | Selected model | Output from the February 2016 snapshot |
 | --- | --- | --- |
-| Inactivity risk | Customers active in month `t`. The target is inactivity in month `t+3`. | Logistic Regression and binary LightGBM |
-| Product recommendation | Products with observed non-ownership in month `t`. An addition is an observed `0 → 1` change in month `t+1`. | Popularity, per-product LightGBM, NN Presence, NN Addition, and GBM–NN score blending |
-| Customer segmentation | Customers with a snapshot at the fit month, including active and inactive customers. | MiniBatchKMeans, a fixed centroid-affinity graph, and observed cluster transitions |
+| Inactivity risk | LightGBM | Risk of becoming inactive by May 2016 for customers active in February |
+| Product recommendation | R4, a blend of per-product LightGBM and NN Addition `(256,128)` | Up to seven eligible products ranked for March 2016 |
+| Customer segmentation | C0 MiniBatch K-means with `behavior` weights and three clusters | Cluster assignment, profiles from the fit snapshot, and observed transitions |
 
-## Pipeline
+[Final report](docs/report.pdf) · [Presentation slides](docs/slides.pptx) · [Mac demo walkthrough](docs/demo_mac.md)
 
-```mermaid
-flowchart TD
-    Raw["Labeled Santander CSV"] --> EDA["EDA notebooks and data audits"]
-    Raw --> Prep["Clean customer-month snapshots"]
-    Prep --> Labels["Calendar-aligned t+1 and t+3 labels"]
-    Prep --> History["As-of customer history"]
-    Labels --> Training["Time-split training partitions"]
-    History --> Training
-    Training --> Churn["Churn baselines and calibration"]
-    Training --> Rec["Popularity and per-product LightGBM"]
-    Prep --> NNData["Extended history and masked NN targets"]
-    NNData --> NN["NN Presence and NN Addition"]
-    Rec --> GBM["Full GBM product scores"]
-    GBM --> Blend["Validation-selected GBM and NN ensemble"]
-    NN --> Blend
-    History --> Seg["MiniBatchKMeans on the fit snapshot"]
-    Seg --> Graph["Cluster profiles, fixed affinity, and observed transitions"]
-```
+## Run the demo on a Mac
 
-Clean snapshots use the customer ID and calendar month as their key. Modeling tables use `customer_id`, `as_of_month`, and `target_month` for alignment. Feature lists are stored separately in the fitted preprocessing artifacts. Imputation, category encoding, and any scaling parameters are fit on the applicable training rows.
+Use the exported February serving bundle at `data/SantanderProductRecommendation/demo/2016-02/`. Copy it from the training server or build it using the [February runner](#build-the-february-serving-bundle). The bundle contains five Parquet tables and a `manifest.json` with model versions, target months, and row counts. FastAPI and DuckDB serve the data locally on CPU. The frontend uses React and TanStack Start.
 
-A missing future record or an unknown future status leaves the corresponding outcome unlabeled. Recommendation uses separate masks for eligible products and observed labels. Products with a known current status of `0` can be recommended. The NN branch retains both the next-month ownership target and the masked next-month addition target.
+Run these commands in separate terminals from the repository root. Use Python 3.13, Node.js, and Bun.
 
-## Repository layout
-
-```text
-.
-├── configs/
-│   ├── recommendation_nn.yaml
-│   └── segmentation_graph.yaml
-├── docs/
-│   ├── data_dictionary.md
-│   ├── santander_eda_report.md
-│   └── plan_nn_ensemble_graph_clustering.md
-├── src/
-│   ├── eda/                   Dataset and inactivity exploration
-│   ├── pre_processing/        Cleaning, label construction, and preprocessing
-│   ├── feature_engineering/   As-of history and supervised partitions
-│   ├── baselines/             Churn and recommendation models and metrics
-│   ├── recommendation/        Extended history, neural ranking, and blending
-│   └── segmentation/         K-means, cluster profiles, and fixed graph
-├── tests/                     Synthetic checks for masks, metrics, and alignment
-├── requirement.txt            Dependencies for preprocessing and baselines
-└── requirements-next.txt      Additional dependencies for NN and segmentation
-```
-
-See the [data dictionary](docs/data_dictionary.md), [EDA report](docs/santander_eda_report.md), and [experiment plan](docs/plan_nn_ensemble_graph_clustering.md).
-
-## Dataset and evaluation windows
-
-The labeled file contains 13,647,309 monthly snapshots for 956,645 customers across 17 months, from January 2015 through May 2016. Each snapshot includes customer fields and 24 binary product indicators. [EDA report](docs/santander_eda_report.md)
-
-The table uses **input months**. A label becomes available in the corresponding input month plus the task horizon.
-
-| Protocol | Train | Validation | Test input | Test outcome |
-| --- | --- | --- | --- | --- |
-| Churn | Jul–Aug 2015 | Nov 2015 | Feb 2016 | May 2016 |
-| Recommendation benchmark | Jan–Dec 2015 | Jan–Mar 2016 | Apr 2016 | May 2016 |
-| Recommendation in the February baseline run | Jan–Dec 2015 | Jan 2016 | Feb 2016 | Mar 2016 |
-| Recommendation NN demo | Jan–Oct 2015 | Nov–Dec 2015 | Feb 2016 | Mar 2016 |
-| Segmentation | Oct 2015 | Nov–Dec 2015 | Feb 2016 | Snapshot-based evaluation |
-
-The February baseline run selects its recommendation configuration using labels known by February 2016. The NN demo uses an earlier recommendation train and validation schedule. Ensemble inputs must share the same split and product order. The ensemble example below uses the benchmark protocol.
-
-## Setup
-
-Run the commands from the repository root in the same shell. Use a clean Python environment. Python 3.12 is the suggested starting point.
+**Terminal 1 — API**
 
 ```bash
-conda create -n santander python=3.12 pip
-conda activate santander
-python -m pip install -r requirement.txt
-```
-
-For neural recommendation, segmentation, and the synthetic tests, install the extended dependencies.
-
-```bash
-python -m pip install -r requirements-next.txt
-```
-
-Installation help for the native LightGBM library is available in the [LightGBM installation guide](https://lightgbm.readthedocs.io/en/stable/Installation-Guide.html).
-
-Download and extract the labeled `train_ver2.csv` and place it at `data/SantanderProductRecommendation/raw/train_ver2.csv`. The Git ignore rules keep datasets and generated artifacts local while allowing `.gitkeep` files. [Kaggle dataset](https://www.kaggle.com/competitions/santander-product-recommendation/data)
-
-Choose a fresh run directory. The builders publish to new output paths, so this layout also works when scaffold directories already contain `.gitkeep` files.
-
-```bash
-DATA=data/SantanderProductRecommendation
-CSV="$DATA/raw/train_ver2.csv"
-RUN="$DATA/runs/benchmark-01"
-PREP="$RUN/preprocessed"
-TRAIN="$RUN/training"
-BASE="$RUN/baselines"
-REC="$RUN/recommendation"
-SEG="$RUN/segmentation"
-```
-
-## Run the project
-
-### 1. Explore and preprocess the labeled data
-
-Open the [product EDA notebook](src/eda/santander_product_eda.ipynb) and [three-month churn EDA notebook](src/eda/santander_churn_eda.ipynb) in Jupyter or your IDE. For the layout above, update `DATA_FILE` in each notebook’s first cell to include `raw/`. The notebooks resolve the path relative to the project directory.
-
-Then build the clean snapshots, label tables, and train-only preprocessing artifacts.
-
-```bash
-python -m src.pre_processing.preprocess \
-  --input "$CSV" \
-  --output-dir "$PREP"
-```
-
-### 2. Build monthly history and supervised tables
-
-```bash
-python -m src.feature_engineering.build_training \
-  --input-dir "$PREP" \
-  --output-dir "$TRAIN"
-```
-
-This stage writes historical features and separate `train/`, `valid/`, and `test/` Parquet partitions for churn and recommendation. History uses exact calendar lags, observed additions and removals, ownership streaks, and recency since the last observed addition. The NN preparation step extends this history to a six-month lag and change window. If an earlier date is unobserved, its lag stays missing until the model preprocessor handles it.
-
-The `pipeline_2016_02/manifest.json` under `$TRAIN` records the frozen February scoring protocol and where to find the later outcomes for retrospective evaluation.
-
-### 3. Train and evaluate baselines
-
-```bash
-python -m src.baselines.run \
-  --preprocessed-dir "$PREP" \
-  --training-dir "$TRAIN" \
-  --output-dir "$BASE"
-```
-
-For a smaller first run, add `--models popularity` and choose a separate output directory. The full recommendation run uses disk-backed matrices. Use `--scratch-dir` to point them to a location with sufficient free space.
-
-To run the February protocol with the same preprocessed data and training partitions, use a separate output directory.
-
-```bash
-python -m src.baselines.run \
-  --preprocessed-dir "$PREP" \
-  --training-dir "$TRAIN" \
-  --mode pipeline-feb \
-  --output-dir "$RUN/baselines-pipeline-feb"
-```
-
-### 4. Train NN Presence and NN Addition
-
-Install `requirements-next.txt` before this section. Presence learns next-month ownership wherever the future status is known. Addition learns on products that the customer is known to lack at the input month and that have an observed next-month status. The two models share a feature schema and a candidate policy.
-
-```bash
-python -m src.recommendation.prepare \
-  --run benchmark \
-  --preprocessed-dir "$PREP" \
-  --output-dir "$REC/prepared"
-
-for TARGET in presence addition; do
-  python -m src.recommendation.train_nn train \
-    --prepared "$REC/prepared" \
-    --target "$TARGET" \
-    --output-dir "$REC/$TARGET"
-
-  for SPLIT in valid test; do
-    python -m src.recommendation.train_nn predict \
-      --prepared "$REC/prepared" \
-      --run-dir "$REC/$TARGET" \
-      --split "$SPLIT" \
-      --output-dir "$REC/$TARGET-$SPLIT"
-  done
-
-  python -m src.recommendation.train_nn evaluate \
-    --prepared "$REC/prepared" \
-    --predictions "$REC/$TARGET-test" \
-    --split test \
-    --output-dir "$REC/$TARGET-test-metrics"
-done
-```
-
-Use `--batch-size` to adjust memory use during training and `--resume` with the original training arguments to continue from a checkpoint. To prepare the February NN demo, use `--run demo-feb` and a distinct prepared output directory. Both schedules are in the [NN configuration](configs/recommendation_nn.yaml).
-
-### 5. Blend GBM and NN scores
-
-This step uses the completed benchmark LightGBM artifacts from step 3 and NN predictions from step 4. This example blends GBM with Presence. Set `TARGET=addition` to use the Addition scores with separate blend outputs.
-
-```bash
-TARGET=presence
-
-for SPLIT in valid test; do
-  python -m src.recommendation.export_gbm \
-    --prepared "$REC/prepared" \
-    --training-dir "$TRAIN" \
-    --baseline-dir "$BASE" \
-    --split "$SPLIT" \
-    --output-dir "$REC/gbm-$SPLIT"
-done
-
-python -m src.recommendation.ensemble fit \
-  --prepared "$REC/prepared" \
-  --gbm "$REC/gbm-valid" \
-  --nn "$REC/$TARGET-valid" \
-  --output-dir "$REC/blend-$TARGET"
-
-python -m src.recommendation.ensemble predict \
-  --prepared "$REC/prepared" \
-  --gbm "$REC/gbm-test" \
-  --nn "$REC/$TARGET-test" \
-  --blend "$REC/blend-$TARGET/blend.json" \
-  --split test \
-  --output-dir "$REC/blend-$TARGET-test"
-
-python -m src.recommendation.train_nn evaluate \
-  --prepared "$REC/prepared" \
-  --predictions "$REC/blend-$TARGET-test" \
-  --split test \
-  --output-dir "$REC/blend-$TARGET-test-metrics"
-```
-
-The blend selects a single weight on validation MAP@7 and freezes it for test. Score artifacts record the customer and product keys, model version, and candidate mask. Rankings return up to seven eligible products per customer.
-
-#### Run the complete recommendation benchmark on CUDA
-
-Copy the clean monthly snapshots and preprocessing manifest, the training history, and the completed `module` baseline directory to the server. A CUDA-enabled PyTorch build must support the server GPU. For an RTX PRO 4000 Blackwell server, use a PyTorch wheel built with CUDA 12.8 or newer and a compatible driver. [PyTorch Blackwell support](https://pytorch.org/blog/pytorch-2.7/)
-
-```bash
-bash scripts/run_recommendation_benchmark.sh \
-  --preprocessed-dir "$PREP" \
-  --training-dir "$TRAIN" \
-  --baseline-dir "$BASE" \
-  --output-dir "$RUN/module-gpu-benchmark"
-```
-
-The runner reuses the saved Popularity and GBM rankings and fits both Presence and Addition for the 512×512 and 256×128 MLPs. It checks customer keys, raw ownership, candidate masks, and cohort counts against the saved module baseline. Every NN saves its highest pooled validation MAP@7 checkpoint to `nn/<experiment>/best.pt`. Validation selects the blend weights before the April 2016 input and May 2016 outcome are evaluated.
-
-See [the RTX 4000 benchmark configuration](configs/recommendation_benchmark_rtx4000.yaml) for batch sizes, architectures, and the early-stopping patience. CUDA training uses BF16 when supported and FP16 otherwise. Ranking inference uses FP32. Use `--resume` with the same run directory and configuration to continue an interrupted run.
-
-The main comparison is `benchmark_comparison.csv`. The `validation/` and `test/` folders contain detailed metrics, with the frozen blend weights in `validation/selection.json`. The runner records any differences between rankings replayed from GBM weights on the server and the archived rankings used as the reference.
-
-### 6. Fit customer segments and generate the fixed graph
-
-This stage uses the monthly history from step 2 and can run independently of baseline or NN training.
-
-```bash
-python -m src.segmentation.kmeans train \
-  --training-dir "$TRAIN" \
-  --output-dir "$SEG"
-
-python -m src.segmentation.kmeans evaluate \
-  --artifact "$SEG/kmeans.joblib" \
-  --history-dir "$TRAIN/history" \
-  --month 2016-02 \
-  --output "$SEG/test_metrics.csv"
-```
-
-MiniBatchKMeans fits on October 2015. November and December inform configuration selection. The frozen model assigns clusters to later snapshots. The fixed graph represents similarity between cluster centroids. The directed transition table counts the same customers across consecutive months. [Segmentation configuration](configs/segmentation_graph.yaml)
-
-### 7. Train deep segmentation and benchmark cluster-assisted ranking
-
-The runner uses the standard dataset paths and the saved CUDA module benchmark. Set `PYTHON_BIN` to the interpreter in the server environment when needed.
-
-```bash
-bash scripts/run_graph_roadmap.sh
-```
-
-Use `segmentation` to fit C1, C3, and C4 in isolation, or `ranking` to evaluate C2 and J0–J3 from saved artifacts. The ranking stage reuses the C0 model or fits it if its artifact is missing. The runner also accepts the `TRAINING_DIR`, `PREPROCESSED_DIR`, `BASELINE_DIR`, `BENCHMARK_DIR`, `PREPARED_DIR`, `C0_DIR`, `DEEP_SEGMENTATION_DIR`, and `CLUSTER_RANKING_DIR` environment variables for existing runs with custom paths.
-
-C1 fits a masked autoencoder and applies MiniBatchKMeans in the latent space. C3 and C4 use the same representative nodes, kNN graph, and clustering objective within each seed. C3 uses fixed edge weights. C4 learns graph attention with the initial edge weights as a prior. Each family selects a configuration by validation silhouette in the shared unweighted feature space. Completed seed trials are reused when restarting the same run. The configuration and training settings are in [segmentation_extended.yaml](configs/segmentation_extended.yaml).
-
-The ranking stage holds the selected R4 model and its blend weight fixed. It estimates cluster acquisition rates on October–December 2015 inputs with outcomes known by the first recommendation validation month. The rate denominator is known, eligible customer-product pairs. C0 uses hard assignments and C4 uses soft memberships. The rates enter the final blend after fitting the ranker, so the experiment uses no cluster-rate features in ranker training. Validation MAP@7 selects the shrinkage, smoothing, and blend settings, including the option to retain R4. The selected settings are evaluated on the April–May 2016 window.
-
-- `experiments/segmentation/deep/` contains the C1, C3, and C4 artifacts, validation metrics by seed, seed agreement, and `segmentation_comparison.csv`.
-- `experiments/recommendation/cluster-assisted/` contains train pair counts, rate estimates, the validation grid, and `cluster_assisted_comparison.csv`. The `graph_effect_at_fixed_weights.csv` report compares each selected graph blend with its unsmoothed counterpart at the same shrinkage and blend weight.
-
-## February 2016 website demo
-
-The website uses the February 2016 snapshot. The LightGBM inactivity model scores active customers for May 2016. R4 recommends up to seven eligible products for March 2016. C0 uses the frozen MiniBatch K-means `behavior` configuration. The priority flag selects the top 10% of the full scored cohort before any website filters.
-
-### Train R4 and build the serving package
-
-Keep the existing `preprocessed/` and `training/` directories on the server. Copy the archived inactivity files under `baselines/module/` and the C0 files under `experiments/segmentation/behavior/` to the corresponding paths on the server. The runner checks for the required files before starting a full run.
-
-```bash
-PYTHON_BIN="$HOME/.venvs/santander-gpu/bin/python"
-"$PYTHON_BIN" -m pip install -r requirements-demo.txt
-PYTHON_BIN="$PYTHON_BIN" MODEL_DEVICE=cuda bash scripts/run_demo_feb.sh all
-```
-
-R4 fits the product LightGBM models on CPU and the Addition `(256,128)` network on CUDA. Both use January–October 2015 as input training months and November–December 2015 as input validation months. The NN keeps the checkpoint with the highest pooled validation MAP@7 and stops after three epochs without improvement. R4 selects the LightGBM weight `alpha` on the same validation months. February scoring uses only the February inputs and their history. The NN preparation for this runner stops reading outcome snapshots in January 2016.
-
-Use `bash scripts/run_demo_feb.sh train` for recommendation training only, or `bash scripts/run_demo_feb.sh bundle` if the February rankings already exist. Pass the same `PYTHON_BIN` when using the server environment. A repeated `train` reuses completed stages and resumes the NN checkpoint. Use `SCRATCH_DIR` for temporary LightGBM matrices if the training disk needs more space. Set `DATASET_DIR`, `BASELINE_DIR`, or `C0_DIR` when artifacts are stored elsewhere. To rebuild a published serving package, set `DEMO_BUNDLE_DIR` to a new directory.
-
-If the archived inactivity or segmentation outputs are unavailable, recreate only the missing artifact in a fresh directory. These commands use the default dataset paths.
-
-```bash
-DATA=data/SantanderProductRecommendation
-export BASELINE_DIR="$DATA/baselines/demo-churn"
-"$PYTHON_BIN" -m src.baselines.run --models lightgbm_churn --output-dir "$BASELINE_DIR"
-
-export C0_DIR="$DATA/experiments/segmentation/demo-behavior"
-"$PYTHON_BIN" -m src.segmentation.kmeans train --weight-scheme behavior --output-dir "$C0_DIR"
-```
-
-Training writes `experiments/recommendation/demo-feb/rankings/` under the dataset directory, along with checkpoints and validation metrics. The serving package at `data/SantanderProductRecommendation/demo/2016-02/` contains:
-
-| File | Contents |
-| --- | --- |
-| `customers.parquet` | February summary with age and tenure, activity, risk and priority, and cluster assignment |
-| `recommendations.parquet` | Up to seven ranked products for each customer, with target month and score |
-| `history.parquet` | Observed customer months from September 2015 through February 2016 |
-| `cluster_profiles.parquet` | Feature summaries from the C0 fit snapshot |
-| `cluster_transitions.parquet` | Observed consecutive-month transitions through February 2016 |
-| `manifest.json` | Snapshot, target months, model versions, selected NN epoch and R4 blend weight |
-
-Join customer tables on `customer_id` and `as_of_month`. For customers outside the active cohort, the risk fields are null. The package contains serving fields only. Future outcomes stay in the offline evaluation artifacts.
-
-### Run the API and connect the UI
-
-The API host needs the serving package and `requirements-demo.txt`. The model weights, CUDA environment and raw Santander CSV stay on the training host.
-
-```bash
-python -m pip install -r requirements-demo.txt
+RUNTIME=data/SantanderProductRecommendation/demo/.mac-runtime
+python3.13 -m venv "$RUNTIME/api-venv"
+"$RUNTIME/api-venv/bin/python" -m pip install -r requirements-demo.txt
 DEMO_BUNDLE_DIR=data/SantanderProductRecommendation/demo/2016-02 \
-  python -m uvicorn src.demo.api:app --host 127.0.0.1 --port 8000
+  "$RUNTIME/api-venv/bin/python" -m uvicorn src.demo.api:app \
+  --host 127.0.0.1 --port 8000
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs). The UI can call the following endpoints under `/api/v1`.
-
-| Action | Endpoint | Inputs and output |
-| --- | --- | --- |
-| Read demo metadata | `GET /manifest` | Versions, target months and package row counts |
-| Browse or filter | `GET /customers` | `search` by ID prefix, `activity`, `priority`, `cluster_id`, `sort`, `page`, `page_size` |
-| Filter an imported list | `POST /customers/query` | Same filters plus `customer_ids` in the JSON body |
-| Open a customer profile | `GET /customers/{customer_id}` | Customer summary, ranked recommendations and observed history |
-| Explore segments | `GET /segments`, `GET /segments/{cluster_id}` | February counts, fit profile and observed transitions |
-| Preview an imported CSV | `GET /import/template`, `POST /import/preview` | Send a multipart field `file` with a UTF-8 CSV and `customer_id` header. Returns matched IDs, unknown IDs, duplicates and invalid lines |
-| Export | `POST /export` | JSON with `scope` set to `selection` or `filtered`; `kind` can be `customers`, `recommendations`, or `both` for a ZIP |
-
-The connected Lovable UI lives in `src/ui`. From another terminal at the repository root, install its locked dependencies with Bun and start Vite.
+**Terminal 2 — website**
 
 ```bash
 cd src/ui
 bun install --frozen-lockfile
-VITE_DEMO_API_URL=http://127.0.0.1:8000/api/v1 bun run dev --port 5173
+NITRO_PRESET=node-server VITE_DEMO_API_URL=http://127.0.0.1:8000/api/v1 bun run build
+NITRO_HOST=127.0.0.1 NITRO_PORT=5173 node .output/server/index.mjs
 ```
 
-Open [the customer list](http://localhost:5173). Filter the list or upload a CSV, select **Use matching IDs**, open a customer, then follow **View segment** to see the fit profile and transitions. To download both tables, return to the customer list, tick individual rows, and choose **Export selected**. **Export filtered** uses the full filtered list across pages. Set `DEMO_CORS_ORIGINS` to a comma-separated list of allowed UI origins when serving the UI from another origin. The defaults allow the local Vite origins on port 5173.
+Open the [website](http://127.0.0.1:5173) or [Swagger API](http://127.0.0.1:8000/docs). Once the build is available, restart the web process with the final command in Terminal 2. The Mac walkthrough includes commands for stopping the background services used on the demo machine. [Mac demo walkthrough](docs/demo_mac.md)
 
-## Reports and checks
+1. In **Customer list**, set **Activity** to **Active**, enable **Priority only**, and open a customer profile. The priority flag selects the highest-risk 10% of the scored active cohort before any filters.
+2. Open **View segment** to inspect cluster sizes, feature summaries, and observed cluster transitions. Customers without an inactivity score can still have recommendations and a cluster assignment.
+3. To restrict the list, import a CSV with a `customer_id` header and choose **Use matching IDs**. Select rows and use **Export selected** to download the summary, recommendations, or both as a ZIP. **Export filtered** uses the full filtered set across pages.
+4. Open **Model results** to see the serving model versions and the separate recommendation benchmark.
 
-| Stage | Main output |
-| --- | --- |
-| Preprocessing | `$PREP/clean/`, `$PREP/targets/`, and `$PREP/reports/` with row reconciliation and label audits |
-| Feature engineering | `$TRAIN/history/`, task partitions, fitted preprocessing artifacts, and `training_partitions.csv` |
-| Baselines | `$BASE/scores/`, `$BASE/reports/metrics_overall.csv`, monthly metrics, calibration plots, and product recall |
-| Neural and ensemble recommendation | Checkpoints, product order, score and ranking Parquet files, and validation or test metric CSVs under `$REC/` |
-| Segmentation | `$SEG/fit_profiles.csv`, `validation_metrics.csv`, `seed_stability.csv`, `fixed_graph.json`, `fixed_graph.png`, and `observed_cluster_transitions.csv` |
+The exported bundle covers **920,904 customers** and **6,446,328 customer-product recommendations**. The February R4 run selected **epoch 9** and LightGBM weight **0.2**, reaching a pooled validation **MAP@7 of 0.026819**. The website workflow was verified on the Santander bundle, including profile lookup, segment navigation, CSV import, and ZIP export.
 
-- **Churn** reports Average Precision, Recall@Top-10%, and Brier score. The top-10% budget is applied separately to each input month on customers with observed labels.
-- **Recommendation** reports MAP@7 on customers with complete ownership statuses for all 24 products at both endpoints. Customers with zero additions contribute zero to MAP@7. Recall@3 is measured among customers with at least one addition.
-- **Segmentation** reports silhouette, Davies–Bouldin, and agreement across seeds using adjusted Rand index. The fixed graph and monthly transitions have separate meanings and artifacts.
+## Data and modeling pipeline
 
-Run the synthetic checks after installing the extended dependencies.
+The labeled Kaggle file, `train_ver2.csv`, contains **13,647,309 customer-month snapshots** for **956,645 customers** across **17 months**, from January 2015 to May 2016. Each snapshot contains customer attributes, an activity flag, and 24 binary product-ownership indicators. [Kaggle dataset](https://www.kaggle.com/competitions/santander-product-recommendation/data) · [Data dictionary](docs/data_dictionary.md) · [EDA report](docs/santander_eda_report.md)
+
+```mermaid
+flowchart LR
+    Raw["Santander CSV"] --> Clean["Clean monthly snapshots"]
+    Clean --> History["Calendar-aligned history through month t"]
+    Clean --> Labels["Observed t+1 and t+3 labels"]
+    History --> Fit["Fit and select models on chronological splits"]
+    Labels --> Fit
+    Fit --> Risk["LightGBM inactivity risk"]
+    Fit --> Rank["R4 product ranking"]
+    Fit --> Segment["C0 behavior segmentation"]
+    Risk --> Bundle["February Parquet bundle + manifest"]
+    Rank --> Bundle
+    Segment --> Bundle
+    Bundle --> API["FastAPI + DuckDB"]
+    API --> Web["TanStack Start website"]
+```
+
+Modeling tables retain `customer_id`, `as_of_month`, and `target_month`. Features include calendar lags, observed product additions and removals, ownership streaks, time since acquisition, and missing-lag indicators. Neural recommendation extends the lookback to six months. Imputation, categorical encoding, and scaling are fitted on training data.
+
+For inactivity, the positive label is an observed change from active at `t` to inactive at `t+3`. For recommendation, an addition is an observed `0 → 1` ownership change at `t+1`. Only products with known non-ownership at `t` are eligible. Future records with missing outcomes are masked. The website joins the three outputs on customer ID and as-of month, while future labels stay in the offline evaluation data.
+
+### Evaluation windows
+
+The table lists input months. The outcome month follows the task horizon.
+
+| Protocol | Train or fit input | Validation input | Test or scoring input | Outcome |
+| --- | --- | --- | --- | --- |
+| Inactivity benchmark | Jul–Aug 2015 | Nov 2015 | Feb 2016 | May 2016 |
+| Recommendation benchmark | Jan–Dec 2015 | Jan–Mar 2016 | Apr 2016 | May 2016 |
+| February R4 demo | Jan–Oct 2015 | Nov–Dec 2015 | Feb 2016 | Mar 2016 |
+| Segmentation | Oct 2015 | Nov–Dec 2015 | Feb 2016 | Cluster quality on the snapshot |
+
+The February R4 runner selects its checkpoint and blend using labels known through January 2016. The April recommendation benchmark selected epoch 6 and LightGBM weight 0.1 for R4. Both runs select the neural checkpoint and LightGBM weight by pooled validation MAP@7. [Recommendation windows](configs/recommendation_nn.yaml) · [RTX benchmark configuration](configs/recommendation_benchmark_rtx4000.yaml)
+
+## Results
+
+### Inactivity benchmark
+
+| Model | Average precision ↑ | Recall at top 10% ↑ | Brier score ↓ |
+| --- | ---: | ---: | ---: |
+| Logistic regression | 0.09015 | 42.16% | 0.02724 |
+| LightGBM | **0.13556** | **42.78%** | **0.02636** |
+
+The test contains 388,860 customers with observed labels, including 11,165 who became inactive. At the same budget of 38,886 reviews, LightGBM captures 4,776 positives and logistic regression captures 4,707. The website calculates priority from the full scored active cohort.
+
+### Recommendation benchmark for April → May 2016
+
+| Model | Test MAP@7 ↑ | Test Recall@3 ↑ |
+| --- | ---: | ---: |
+| Popularity | 0.019116 | 77.00% |
+| Per-product LightGBM | 0.026212 | 90.89% |
+| NN Addition `(256,128)` | 0.026477 | 91.00% |
+| R4 | **0.026590** | 91.90% |
+| LightGBM + NN Presence `(512,512)` | 0.026497 | **92.40%** |
+
+MAP@7 averages over customers with known states for all 24 products at both endpoints. Customers who added no products contribute zero to MAP@7. Recall@3 is measured among complete cases with at least one addition. R4 was selected for its validation MAP@7. In the feature ablation, using only current-month fields in its neural branch reduced test MAP@7 by 0.000838.
+
+### Segmentation and graph results
+
+C0 `behavior` reached a February silhouette of **0.1738** and a validation cross-seed adjusted Rand index of **0.9687**. C1, which clusters autoencoder embeddings, achieved the highest February silhouette in the common feature space (**0.3175**) and lower cross-seed agreement (**0.4325**).
+
+The cluster-assisted ranking experiments use C0 `initial` for J0–J1 and C4 memberships for J2–J3. Both graph variants selected zero smoothing. Compared with R4, adding cluster rates changed test MAP@7 by less than 0.000025 and reduced Recall@3. The website uses the R4 ranking and displays C0 `behavior` as a separate output. [Full benchmark and ablation tables](docs/report.pdf)
+
+## Reproduce the experiments
+
+Run from the repository root in a Python environment with the training dependencies. Use a CUDA-enabled PyTorch build for the GPU stages. Keep the same shell variables across the commands and use a fresh run directory for newly generated artifacts.
 
 ```bash
-python -m unittest discover -s tests
+python -m pip install -r requirements-next.txt
+export PYTHON_BIN="$(command -v python)"
+DATA_DIR="$PWD/data/SantanderProductRecommendation"
+export DATASET_DIR="$DATA_DIR/runs/reproduction-01"
 ```
 
-The [experiment plan](docs/plan_nn_ensemble_graph_clustering.md) describes the graph experiments and the proposed integrated decision layer.
+Place `train_ver2.csv` in `$DATA_DIR/raw/`. The [dataset EDA notebook](src/eda/santander_product_eda.ipynb) and [inactivity EDA notebook](src/eda/santander_churn_eda.ipynb) can be run separately. Update their `DATA_FILE` to include `raw/` when using this layout.
+
+### 1. Prepare snapshots and fit CPU baselines
+
+```bash
+"$PYTHON_BIN" -m src.pre_processing.preprocess \
+  --input "$DATA_DIR/raw/train_ver2.csv" --output-dir "$DATASET_DIR/preprocessed"
+
+"$PYTHON_BIN" -m src.feature_engineering.build_training \
+  --input-dir "$DATASET_DIR/preprocessed" --output-dir "$DATASET_DIR/training"
+
+"$PYTHON_BIN" -m src.baselines.run \
+  --preprocessed-dir "$DATASET_DIR/preprocessed" \
+  --training-dir "$DATASET_DIR/training" \
+  --output-dir "$DATASET_DIR/baselines/module"
+```
+
+LightGBM product training uses disk-backed feature matrices. Set `--scratch-dir` to a volume with enough space if needed. When using a separate GPU host, copy the run's `preprocessed/`, `training/`, and `baselines/module/` directories there before the next steps.
+
+### 2. Run the recommendation benchmark
+
+```bash
+bash scripts/run_recommendation_benchmark.sh --device cuda \
+  --preprocessed-dir "$DATASET_DIR/preprocessed" \
+  --training-dir "$DATASET_DIR/training" \
+  --baseline-dir "$DATASET_DIR/baselines/module" \
+  --output-dir "$DATASET_DIR/experiments/recommendation/module-benchmark"
+```
+
+The runner trains Presence and Addition with both hidden-width configurations, reuses the archived baseline rankings, and saves `benchmark_comparison.csv`, per-model `best.pt` checkpoints, and the validation-selected blend weights. Append `--resume` to resume an interrupted run with the same settings.
+
+### 3. Run segmentation and ablations
+
+```bash
+"$PYTHON_BIN" -m src.segmentation.kmeans train \
+  --training-dir "$DATASET_DIR/training" --weight-scheme initial \
+  --output-dir "$DATASET_DIR/experiments/segmentation/initial"
+
+"$PYTHON_BIN" -m src.segmentation.kmeans evaluate \
+  --artifact "$DATASET_DIR/experiments/segmentation/initial/kmeans.joblib" \
+  --history-dir "$DATASET_DIR/training/history" --month 2016-02 \
+  --output "$DATASET_DIR/experiments/segmentation/initial/test_metrics.csv"
+
+bash scripts/run_table5_ablations.sh all
+MODEL_DEVICE=cuda bash scripts/run_graph_roadmap.sh all
+```
+
+The ablation runner fits the equal and behavior C0 variants and tests neural input groups with R4. The graph runner fits the masked autoencoder (C1), fixed-edge graph encoder (C3), and graph attention model (C4), then tests centroid-affinity smoothing (C2) and cluster-rate variants (J0–J3). Use `segmentation` or `features` with the ablation script, and `segmentation` or `ranking` with the graph script, to run one stage. [Segmentation configuration](configs/segmentation_graph.yaml) · [Graph configuration](configs/segmentation_extended.yaml)
+
+### Build the February serving bundle
+
+```bash
+"$PYTHON_BIN" -m pip install -r requirements-demo.txt
+MODEL_DEVICE=cuda bash scripts/run_demo_feb.sh all
+```
+
+The runner reuses the February inactivity scores from `baselines/module/` and C0 `behavior` assignments. It fits the February R4 branches, scores the February snapshot, and writes the rankings to `experiments/recommendation/demo-feb/rankings/`. Use `train` to run R4 alone, or `bundle` to package existing rankings. Use an empty new output path for `DEMO_BUNDLE_DIR` when rebuilding an existing bundle. If a checkout contains only the tracked `.gitkeep` directories, use fresh paths for `DEMO_RUN_DIR` and `DEMO_BUNDLE_DIR` when running on the default dataset layout.
+
+Copy the resulting `$DATASET_DIR/demo/2016-02/` to the demo Mac, or start the API with `DEMO_BUNDLE_DIR` set to the exported bundle's path. The bundle contains `customers.parquet`, `recommendations.parquet`, `history.parquet`, `cluster_profiles.parquet`, `cluster_transitions.parquet`, and `manifest.json`.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `src/eda/`, `src/pre_processing/`, `src/feature_engineering/` | EDA notebooks, cleaning, labels, and monthly history |
+| `src/baselines/`, `src/recommendation/`, `src/segmentation/` | Training, point-in-time evaluation, and ablations |
+| `src/demo/`, `src/ui/` | February runner, bundle builder, read-only API, and website |
+| `configs/`, `scripts/`, `tests/` | Experiment settings, command wrappers, and automated checks |
+| `docs/` | Final report, slides, data notes, and demo walkthrough |
+
+Datasets, model weights, and generated Parquet files stay local under `data/`. Git tracks the directory placeholders and documentation.
+
+## Checks
+
+The Python suite uses small synthetic fixtures for chronological joins, masks, metrics, API responses, and CSV import/export. The UI suite covers routing and frontend utilities.
+
+```bash
+python -m pip install -r requirements-next.txt -r requirements-demo.txt httpx
+python -m unittest discover -s tests
+(cd src/ui && bun install --frozen-lockfile && bun run test)
+```

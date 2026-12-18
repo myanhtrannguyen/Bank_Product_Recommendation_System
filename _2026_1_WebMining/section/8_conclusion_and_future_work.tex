@@ -1,9 +1,0 @@
-\section{Conclusion and Future Work}
-
-We built a calendar-aligned workflow for three-month inactivity forecasting, next-month product recommendation, and customer segmentation. LightGBM achieves $0.13556$ average precision on the inactivity test. The validation-selected recommendation ensemble improves test MAP@$7$ over LightGBM, and the feature ablation shows that discarding the neural product history reduces that score. For segmentation, the behavior weights give C0 its most stable assignments across seeds, and C1 yields the highest silhouette in the common test space. The validation-selected cluster-assisted variants use unsmoothed rates and produce little change in test MAP@$7$ alongside lower Recall@$3$.
-
-Future work will repeat the ranking comparisons across seeds and chronological splits and measure the uncertainty of the observed differences. Further cluster-assisted experiments can compare membership and rate estimates across fit windows and evaluate the behavior-weighted C0 configuration for ranking. The runner in Section~\ref{sec:demo} defines the February forecast protocol. A joint offline evaluation on the February Santander cohort can measure the coverage of the combined outputs and assess inactivity prioritization and product ranking on the same decision cohort.
-
-\section*{Acknowledgments}
-
-We thank our supervisor, Dr.\ {\fontencoding{T5}\selectfont Dương Quang Huy}, for guidance in Web Mining (IT4868E, class $175885$).
